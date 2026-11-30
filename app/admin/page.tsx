@@ -375,8 +375,8 @@ export default function AdminDashboard() {
     if (showLoadingIndicator) setLoading(true);
     try {
       const [hotelRes, bookingRes, userRes, partnerRes, invoiceRes, staffRes] = await Promise.all([
-        fetch('/api/admin/hotels'),
-        fetch('/api/admin/bookings'),
+        fetch('/api/admin/hotels', { cache: 'no-store' }),
+        fetch('/api/admin/bookings', { cache: 'no-store' }),
         fetch('/api/admin/users'),
         fetch('/api/admin/partners'),
         fetch('/api/admin/tax-invoices'),
@@ -457,17 +457,29 @@ export default function AdminDashboard() {
 
   async function updateHotelStatus(id: string, updates: any) {
     setApproveLoading(id);
-    const payload = {
-      ...updates,
-      isAdmin: true,
-      isAdminAction: true
-    };
-    await fetch(`/api/hotels/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     try {
-      localStorage.setItem('staybuddy_hotels_sync', String(Date.now()));
-    } catch (_) { }
-    setApproveLoading(null);
-    fetchAll(false);
+      const payload = {
+        ...updates,
+        isAdmin: true,
+        isAdminAction: true
+      };
+      const res = await fetch(`/api/hotels/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      try {
+        localStorage.setItem('staybuddy_hotels_sync', String(Date.now()));
+      } catch (_) { }
+      await fetchAll(false);
+      return { ok: res.ok, data };
+    } catch (err: any) {
+      console.error('updateHotelStatus error:', err);
+      return { ok: false, data: { error: err?.message || 'Network error' } };
+    } finally {
+      setApproveLoading(null);
+    }
   }
 
   async function deleteHotel(id: string) {
@@ -1468,6 +1480,29 @@ export default function AdminDashboard() {
                             </div>
                           )}
 
+                          {Array.isArray(hotel.pendingImages) && hotel.pendingImages.length > 0 && (
+                            <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 10, marginBottom: 12, border: '1px solid #f1f5f9' }}>
+                              <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', marginBottom: 8 }}>
+                                📸 Pending Property Photos ({hotel.pendingImages.length}):
+                              </div>
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                {hotel.pendingImages.slice(0, 8).map((imgUrl: string, imgIdx: number) => (
+                                  <img
+                                    key={imgIdx}
+                                    src={imgUrl}
+                                    alt={`Pending ${imgIdx + 1}`}
+                                    style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 6, border: '1px solid #cbd5e1' }}
+                                  />
+                                ))}
+                                {hotel.pendingImages.length > 8 && (
+                                  <div style={{ width: 52, height: 52, borderRadius: 6, background: '#e2e8f0', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: 700 }}>
+                                    +{hotel.pendingImages.length - 8}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
                           <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 10, marginBottom: 16, border: '1px solid #f1f5f9' }}>
                             <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', marginBottom: 6 }}>Rooms in this update:</div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1480,7 +1515,7 @@ export default function AdminDashboard() {
                                     </span>
                                   </span>
                                   <span style={{ fontWeight: 800, color: '#0f172a' }}>
-                                    ₹{r.b2bPriceDouble || r.priceDouble || r.b2bPrice || r.priceSingle || 0}
+                                    ₹{r.b2bPriceDouble || r.b2bPriceSingle || r.b2bPrice || r.priceDouble || r.priceSingle || 0}
                                   </span>
                                 </div>
                               ))}
@@ -1490,26 +1525,35 @@ export default function AdminDashboard() {
                           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                             <button
                               type="button"
-                              onClick={() => {
-                                updateHotelStatus(hotel._id, {
+                              onClick={async () => {
+                                const result = await updateHotelStatus(hotel._id, {
                                   approvePendingRooms: true,
                                   status: 'approved',
+                                  ...(hotel.pendingPropertyUpdates && typeof hotel.pendingPropertyUpdates === 'object' ? hotel.pendingPropertyUpdates : {}),
+                                  ...(Array.isArray(hotel.pendingImages) ? { images: hotel.pendingImages } : {}),
                                   rooms: hotel.pendingRooms || hotel.rooms,
                                   isAdmin: true,
                                   isAdminAction: true
                                 });
-                                alert(`Room updates for ${hotel.name} approved and now live on B2C!`);
+                                if (result?.ok) {
+                                  alert(`Updates for ${hotel.name} approved and now live on B2C!`);
+                                } else {
+                                  alert(result?.data?.error || `Failed to approve updates for ${hotel.name}. Please try again.`);
+                                }
                               }}
                               disabled={approveLoading === hotel._id}
                               style={{ flex: 1, minWidth: 140, padding: '10px 14px', background: '#10b981', color: 'white', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: '0.84rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, boxShadow: '0 2px 6px rgba(16,185,129,0.2)' }}
                             >
-                              ✓ Approve & Make Live
+                              {approveLoading === hotel._id ? '⏳ Approving...' : '✓ Approve & Make Live'}
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                if (confirm('Reject these room changes submitted by the onboarder?')) {
-                                  updateHotelStatus(hotel._id, { rejectPendingRooms: true, isAdmin: true, isAdminAction: true });
+                              onClick={async () => {
+                                if (confirm('Reject these changes submitted by the onboarder?')) {
+                                  const result = await updateHotelStatus(hotel._id, { rejectPendingRooms: true, isAdmin: true, isAdminAction: true });
+                                  if (!result?.ok) {
+                                    alert(result?.data?.error || 'Failed to reject changes.');
+                                  }
                                 }
                               }}
                               disabled={approveLoading === hotel._id}
@@ -1519,7 +1563,15 @@ export default function AdminDashboard() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => openExtranetModal(hotel)}
+                              onClick={() => {
+                                setExtranetModalTab('property');
+                                setExtranetModal({
+                                  ...hotel,
+                                  ...(hotel.pendingPropertyUpdates && typeof hotel.pendingPropertyUpdates === 'object' ? hotel.pendingPropertyUpdates : {}),
+                                  images: Array.isArray(hotel.pendingImages) ? hotel.pendingImages : (hotel.images || []),
+                                  rooms: Array.isArray(hotel.pendingRooms) ? hotel.pendingRooms : (hotel.rooms || [])
+                                });
+                              }}
                               style={{ padding: '10px 14px', background: '#f8fafc', color: '#0f172a', border: '1px solid #cbd5e1', borderRadius: 8, fontWeight: 700, fontSize: '0.84rem', cursor: 'pointer' }}
                             >
                               📝 Review in Extranet

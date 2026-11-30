@@ -503,7 +503,7 @@ export default function PartnerDashboard() {
           h = adminHotelsRes.value.hotels;
         } else {
           // Fallback to standard hotels route
-          const stdRes = await fetch('/api/hotels?status=all&limit=50').then(r => r.ok ? r.json() : null).catch(() => null);
+          const stdRes = await fetch('/api/hotels?status=all&limit=50', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
           if (stdRes?.hotels?.length) h = stdRes.hotels;
         }
 
@@ -518,15 +518,15 @@ export default function PartnerDashboard() {
         const hotelUrl = `/api/hotels?partnerId=${encodeURIComponent(partnerId || '')}&status=all&limit=50`;
         const bookingUrl = `/api/bookings?partnerId=${encodeURIComponent(partnerId || '')}&limit=50`;
         const [hotelData, bookingData] = await Promise.all([
-          fetch(hotelUrl).then(r => r.ok ? r.json() : null).catch(() => null),
-          fetch(bookingUrl).then(r => r.ok ? r.json() : null).catch(() => null)
+          fetch(hotelUrl, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+          fetch(bookingUrl, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)
         ]);
         h = hotelData?.hotels || [];
         allBookings = bookingData?.bookings || [];
 
         // If 0 hotels returned by id, try partner email if different
         if (h.length === 0 && session?.user?.email && session?.user?.email !== partnerId) {
-          const emailHotelData = await fetch(`/api/hotels?partnerId=${encodeURIComponent(session.user.email)}&status=all&limit=50`).then(r => r.ok ? r.json() : null).catch(() => null);
+          const emailHotelData = await fetch(`/api/hotels?partnerId=${encodeURIComponent(session.user.email)}&status=all&limit=50`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
           if (emailHotelData?.hotels?.length) h = emailHotelData.hotels;
         }
       }
@@ -804,12 +804,14 @@ export default function PartnerDashboard() {
       isOnboarder: !isUserAdmin && isUserOnboarder,
       updatedBy: session?.user?.name || session?.user?.email || (isUserAdmin ? 'Admin' : 'Onboarder')
     };
-    await fetch(`/api/hotels/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const res = await fetch(`/api/hotels/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const data = await res.json().catch(() => ({}));
     try {
       localStorage.setItem('staybuddy_hotels_sync', String(Date.now()));
     } catch (_) {}
     setApproveLoading(null);
     fetchData(false);
+    return { ok: res.ok, data };
   }
 
   async function openExtranetModal(hotel: any) {
@@ -1546,7 +1548,24 @@ export default function PartnerDashboard() {
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16, padding: '12px 0', borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}>
                           <div>
                             <div style={{ fontSize: '0.75rem', color: '#047857', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700 }}>Contracted B2B Net</div>
-                            <div style={{ fontWeight: 800, color: '#047857', fontSize: '1.15rem' }}>{hotel.startingB2BPrice ? `₹${hotel.startingB2BPrice}` : (hotel.startingPrice ? `₹${hotel.startingPrice}` : 'N/A')}</div>
+                            <div style={{ fontWeight: 800, color: '#047857', fontSize: '1.15rem' }}>
+                              {(() => {
+                                if (Number(hotel.startingB2BPrice) > 0) return `₹${hotel.startingB2BPrice}`;
+                                if (Number(hotel.startingPrice) > 0) return `₹${hotel.startingPrice}`;
+                                const roomPrices = (Array.isArray(hotel.rooms) ? hotel.rooms : []).flatMap((r: any) => [
+                                  Number(r.b2bPriceSingle),
+                                  Number(r.b2bPriceDouble),
+                                  Number(r.b2bPrice),
+                                  Number(r.b2bPriceTriple),
+                                  Number(r.priceSingle),
+                                  Number(r.priceDouble),
+                                  Number(r.priceTriple),
+                                  Number(r.price),
+                                  Number(r.clientPrice),
+                                ]).filter((n: number) => !isNaN(n) && n > 0);
+                                return roomPrices.length > 0 ? `₹${Math.min(...roomPrices)}` : 'N/A';
+                              })()}
+                            </div>
                           </div>
                           <div>
                             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Inventory</div>
@@ -4057,7 +4076,7 @@ export default function PartnerDashboard() {
 
             {/* Modal Body / Tab Contents */}
             <div className="hide-scrollbar" style={{ flex: 1, overflowY: 'auto', padding: '24px 18px' }}>
-              <form id="extranet-edit-form" onSubmit={(e) => {
+              <form id="extranet-edit-form" onSubmit={async (e) => {
                 e.preventDefault();
                 const sanitizedRooms = (extranetModal.rooms || []).map((r: any) => {
                   const bSingle = Number(r.b2bPriceSingle) || Number(r.priceSingle) || 0;
@@ -4091,12 +4110,14 @@ export default function PartnerDashboard() {
                   images: extranetModal.images || [] 
                 };
                 const isUserAdmin = Boolean((session?.user as any)?.role === 'admin' || session?.user?.email?.toLowerCase().includes('staybuddy'));
-                updateHotelStatus(extranetModal._id, updatedPayload);
+                const result = await updateHotelStatus(extranetModal._id, updatedPayload);
                 setExtranetModal(null);
-                if (isUserAdmin) {
-                  alert('Property & room updates saved successfully! Changes are live on B2C immediately.');
+                if (!result?.ok) {
+                  alert(result?.data?.error || 'Failed to save changes. Please try again.');
+                } else if (isUserAdmin || !result?.data?.pendingApproval) {
+                  alert('Property & photos saved successfully! Changes are live on the website immediately.');
                 } else {
-                  alert('Changes submitted! Sent to Admin for review & approval.');
+                  alert(result?.data?.message || 'Photos & property details saved! Room pricing/inventory changes sent to Admin for approval.');
                 }
               }} style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 960, margin: '0 auto', width: '100%', paddingBottom: 24 }}>
                 
@@ -4874,9 +4895,12 @@ export default function PartnerDashboard() {
                                   style={{ display: 'none' }}
                                   onChange={e => handleMultipleImageUpload(e, (urls) => {
                                     const current = [...(extranetModal.images || [])];
-                                    while (current.length < 2) current.push(urls[0]);
-                                    current[2] = urls[0];
-                                    setExtranetModal({ ...extranetModal, images: current.filter(Boolean) });
+                                    if (current.length < 2) {
+                                      current.push(...urls);
+                                    } else {
+                                      current[2] = urls[0];
+                                    }
+                                    setExtranetModal({ ...extranetModal, images: current.filter(Boolean).slice(0, 30) });
                                   })}
                                 />
                               </label>

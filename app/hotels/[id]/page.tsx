@@ -1821,10 +1821,10 @@ export default function HotelDetailPage() {
             {/* Hero Images Gallery */}
             <div style={{ marginBottom: 16 }}>
               {(() => {
-                const displayPhotos = [
+                const displayPhotos = Array.from(new Set([
                   ...(Array.isArray(hotel.images) ? hotel.images : []),
                   ...rooms.flatMap((r: any) => Array.isArray(r.images) ? r.images : [])
-                ].filter((url: any) => typeof url === 'string' && url.trim().length > 0);
+                ].filter((url: any) => typeof url === 'string' && url.trim().length > 0)));
 
                 const currentHeroPhoto = displayPhotos[activeHeroIndex % (displayPhotos.length || 1)] || displayPhotos[0] || null;
                 const photo1 = displayPhotos[1] || displayPhotos[0] || null;

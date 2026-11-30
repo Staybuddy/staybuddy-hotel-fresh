@@ -10,7 +10,11 @@ export async function GET(_request: NextRequest) {
   const cached = getCached<any>(cacheKey);
   if (cached) {
     return NextResponse.json(cached, {
-      headers: { 'X-Cache': 'HIT', 'Cache-Control': 'public, s-maxage=300' }
+      headers: {
+        'X-Cache': 'HIT',
+        'Cache-Control': 'no-cache, no-store, max-age=0, must-revalidate',
+        'Pragma': 'no-cache',
+      }
     });
   }
 
@@ -71,7 +75,12 @@ export async function GET(_request: NextRequest) {
     const finalHotels = (hotelsWithRooms && hotelsWithRooms.length > 0) ? hotelsWithRooms : VERIFIED_HOTELS;
     const payload = { hotels: finalHotels };
     setCached(cacheKey, payload, 300); // 5 minutes cache to protect quota
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, {
+      headers: {
+        'Cache-Control': 'no-cache, no-store, max-age=0, must-revalidate',
+        'Pragma': 'no-cache',
+      }
+    });
   } catch (error: any) {
     console.error('Admin Hotels GET error (falling back to cache):', error);
     const fallback = getFallback<any>(cacheKey);

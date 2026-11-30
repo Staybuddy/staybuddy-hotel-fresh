@@ -327,16 +327,79 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const isAdmin = Boolean(body.isAdmin || body.isAdminAction || body.approvePendingRooms);
     const isOnboarder = Boolean((body.isOnboarder || body.role === 'onboarder') && !isAdmin);
 
-    // If an onboarder or non-admin partner makes changes, store as pending approval and alert Admin
-    if (isOnboarder && updateData.rooms && Array.isArray(updateData.rooms)) {
-      const existingRooms = Array.isArray(docSnap.data()?.rooms) ? docSnap.data().rooms : [];
+    const sanitizeImage = async (img: string): Promise<string> => {
+      if (typeof img === 'string' && img.startsWith('data:image/')) {
+        try {
+          const parts = img.split(';base64,');
+          const contentType = parts[0].replace('data:', '') || 'image/jpeg';
+          const base64Data = parts[1];
+          if (base64Data) {
+            const imgDoc = db.collection('hotel_images').doc();
+            await imgDoc.set({
+              data: base64Data,
+              contentType,
+              createdAt: new Date().toISOString()
+            });
+            return `/api/images/${imgDoc.id}`;
+          }
+        } catch (err) {
+          console.warn('Failed to offload base64 image in PUT:', err);
+        }
+      }
+      return img;
+    };
+
+    if (Array.isArray(updateData.images)) {
+      updateData.images = await Promise.all(
+        updateData.images.filter((u: any) => typeof u === 'string' && u.trim().length > 0).map(sanitizeImage)
+      );
+    }
+
+    if (Array.isArray(updateData.rooms)) {
+      updateData.rooms = await Promise.all(
+        updateData.rooms.map(async (r: any) => ({
+          ...r,
+          images: Array.isArray(r.images)
+            ? await Promise.all(r.images.filter((u: any) => typeof u === 'string' && u.trim().length > 0).map(sanitizeImage))
+            : []
+        }))
+      );
+    }
+
+    // If an onboarder makes ANY changes (photos, rooms, pricing, or property details),
+    // store ALL changes as pending approval so Admin can review, edit, and approve before going live on B2C.
+    if (isOnboarder) {
+      const currentSnap = docSnap.exists ? docSnap : await docRef.get();
+      const currentHotelData = currentSnap.data() || {};
+      const existingRooms = Array.isArray(currentHotelData.rooms) ? currentHotelData.rooms : [];
+      const incomingRooms = Array.isArray(updateData.rooms) ? updateData.rooms : existingRooms;
+
       const liveRoomTypes = new Set(existingRooms.map((r: any) => (r.type || '').trim().toLowerCase()));
-      const newRoomTypes = new Set(updateData.rooms.map((r: any) => (r.type || '').trim().toLowerCase()));
+      const newRoomTypes = new Set(incomingRooms.map((r: any) => (r.type || '').trim().toLowerCase()));
 
       const deletedRooms = existingRooms.filter((r: any) => !newRoomTypes.has((r.type || '').trim().toLowerCase()));
-      const addedRooms = updateData.rooms.filter((r: any) => !liveRoomTypes.has((r.type || '').trim().toLowerCase()));
+      const addedRooms = incomingRooms.filter((r: any) => !liveRoomTypes.has((r.type || '').trim().toLowerCase()));
+
+      const {
+        rooms: _ignoredRooms,
+        images: incomingImages,
+        isAdmin: _ia,
+        isAdminAction: _iaa,
+        isOnboarder: _io,
+        role: _role,
+        updatedBy: _ub,
+        ...propertyFields
+      } = updateData;
+
+      const existingImages = Array.isArray(currentHotelData.images) ? currentHotelData.images : [];
+      const hasImageChanges =
+        Array.isArray(incomingImages) &&
+        JSON.stringify(incomingImages) !== JSON.stringify(existingImages);
 
       const changeParts: string[] = [];
+      if (hasImageChanges) {
+        changeParts.push(`Updated photos (${incomingImages.length} photos)`);
+      }
       if (deletedRooms.length > 0) {
         changeParts.push(`Removed: ${deletedRooms.map((r: any) => r.type).join(', ')}`);
       }
@@ -344,32 +407,73 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         changeParts.push(`Added: ${addedRooms.map((r: any) => `${r.type} (${r.ratePlan === 'CP' ? 'CP Breakfast' : 'EP'})`).join(', ')}`);
       }
       if (changeParts.length === 0) {
-        changeParts.push('Updated pricing / inventory');
+        changeParts.push('Updated property / pricing / inventory');
       }
       const summary = changeParts.join(' • ');
 
-      await docRef.update({
+      const pendingPayload: Record<string, any> = {
         hasPendingRoomUpdates: true,
-        pendingRoomsCount: (docSnap.data()?.pendingRoomsCount || 0) + 1,
-        pendingRooms: updateData.rooms,
+        pendingRoomsCount: (currentHotelData.pendingRoomsCount || 0) + 1,
+        pendingRooms: incomingRooms,
+        pendingPropertyUpdates: propertyFields,
         pendingRoomChangesSummary: summary,
         pendingUpdatedBy: body.updatedBy || body.onboardedBy || 'Onboarder Executive',
         pendingUpdatedAt: new Date().toISOString()
-      });
+      };
+
+      if (Array.isArray(incomingImages)) {
+        pendingPayload.pendingImages = incomingImages;
+      }
+
+      await docRef.update(pendingPayload);
 
       invalidateCache();
-      return NextResponse.json({ 
-        message: 'Changes submitted for Admin Approval',
+      try {
+        revalidatePath('/');
+        revalidatePath('/hotels');
+        revalidatePath(`/hotels/${docRef.id}`);
+        revalidatePath(`/hotels/${resolvedParams.id}`);
+      } catch (e) {
+        console.warn('revalidatePath note:', e);
+      }
+
+      return NextResponse.json({
+        message: 'Changes submitted for Admin Review & Approval!',
         pendingApproval: true,
-        summary 
+        summary
       });
     }
 
     // ADMIN ACTION or DIRECT APPROVAL:
+    const currentSnapForAdmin = docSnap.exists ? docSnap : await docRef.get();
+    const currentHotelDataForAdmin = currentSnapForAdmin.data() || {};
+
+    // If approving pending updates and caller didn't explicitly pass pendingImages/pendingPropertyUpdates, merge them in
+    if (updateData.approvePendingRooms) {
+      if (currentHotelDataForAdmin.pendingPropertyUpdates && typeof currentHotelDataForAdmin.pendingPropertyUpdates === 'object') {
+        for (const [k, v] of Object.entries(currentHotelDataForAdmin.pendingPropertyUpdates)) {
+          if (updateData[k] === undefined) {
+            updateData[k] = v;
+          }
+        }
+      }
+      if ((!updateData.images || updateData.images.length === 0) && Array.isArray(currentHotelDataForAdmin.pendingImages) && currentHotelDataForAdmin.pendingImages.length > 0) {
+        updateData.images = currentHotelDataForAdmin.pendingImages;
+      }
+    }
+
+    // Strip internal request flags before writing to Firestore
+    delete updateData.isAdmin;
+    delete updateData.isAdminAction;
+    delete updateData.isOnboarder;
+    delete updateData.role;
+    delete updateData.updatedBy;
+
     // If rooms are sent in the update, sync them with the rooms collection and delete any removed rooms
     if (updateData.rooms && Array.isArray(updateData.rooms)) {
+      const existingHotelImages = Array.isArray(currentHotelDataForAdmin.images) ? currentHotelDataForAdmin.images.filter(Boolean) : [];
       const roomPhotos = updateData.rooms.flatMap((r: any) => Array.isArray(r.images) ? r.images : []).filter(Boolean);
-      if ((!updateData.images || updateData.images.length === 0) && roomPhotos.length > 0) {
+      if ((!updateData.images || updateData.images.length === 0) && existingHotelImages.length === 0 && roomPhotos.length > 0) {
         updateData.images = Array.from(new Set(roomPhotos));
       }
 
@@ -428,6 +532,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       updateData.pendingRoomsCount = 0;
       updateData.pendingRoomChangesSummary = null;
       updateData.pendingRooms = null;
+      updateData.pendingImages = null;
+      updateData.pendingPropertyUpdates = null;
       updateData.rooms = updateData.rooms.map((r: any) => ({ ...r, approvalStatus: 'approved', isActive: true }));
     }
     
@@ -437,6 +543,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       updateData.pendingRoomsCount = 0;
       updateData.pendingRoomChangesSummary = null;
       updateData.pendingRooms = null;
+      updateData.pendingImages = null;
+      updateData.pendingPropertyUpdates = null;
       if (Array.isArray(updateData.rooms)) {
         updateData.rooms = updateData.rooms.map((r: any) => ({ ...r, approvalStatus: 'approved', isActive: true }));
       }
@@ -448,6 +556,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       updateData.pendingRoomsCount = 0;
       updateData.pendingRoomChangesSummary = null;
       updateData.pendingRooms = null;
+      updateData.pendingImages = null;
+      updateData.pendingPropertyUpdates = null;
       delete updateData.rejectPendingRooms;
     }
 

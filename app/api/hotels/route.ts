@@ -323,11 +323,25 @@ export async function GET(request: NextRequest) {
       const startingPrice = validPrices.length > 0 ? Math.min(...validPrices) : 0;
 
       // Calculate contracted B2B Net starting price for Partner Extranet view
-      const rawRooms = roomsByHotelId[hotel._id] || [];
+      const rawRooms = (roomsByHotelId[hotel._id] && roomsByHotelId[hotel._id].length > 0)
+        ? roomsByHotelId[hotel._id]
+        : (Array.isArray(hotel.rooms) ? hotel.rooms : []);
       const validB2BPrices: number[] = [];
       rawRooms.forEach((r: any) => {
-        const b2b = Number(r.b2bPrice) || Number(r.priceSingle) || Number(r.priceDouble) || 0;
-        if (b2b > 0) validB2BPrices.push(b2b);
+        const candidates = [
+          Number(r.b2bPriceSingle),
+          Number(r.b2bPriceDouble),
+          Number(r.b2bPrice),
+          Number(r.b2bPriceTriple),
+          Number(r.priceSingle),
+          Number(r.priceDouble),
+          Number(r.priceTriple),
+          Number(r.price),
+          Number(r.clientPrice),
+        ].filter((n) => !isNaN(n) && n > 0);
+        if (candidates.length > 0) {
+          validB2BPrices.push(Math.min(...candidates));
+        }
       });
       if (hotel.basePrice && Number(hotel.basePrice) > 0) {
         validB2BPrices.push(Number(hotel.basePrice));
