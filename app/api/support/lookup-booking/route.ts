@@ -6,30 +6,51 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const rawId = request.nextUrl.searchParams.get('bookingId')?.trim() || '';
-    if (!rawId) {
-      return NextResponse.json({ found: false, error: 'Booking ID is required.' }, { status: 400 });
+    const rawName = request.nextUrl.searchParams.get('guestName')?.trim() || '';
+    if (!rawId && !rawName) {
+      return NextResponse.json({ found: false, error: 'Booking ID or Guest Name is required.' }, { status: 400 });
     }
-
-    const upperId = rawId.toUpperCase();
-    const candidates = Array.from(new Set([rawId, upperId, /^\d+$/.test(rawId) ? `SB-${rawId}` : ''].filter(Boolean)));
 
     let bookingDoc: FirebaseFirestore.DocumentSnapshot | null = null;
 
-    // 1. Try matching by bookingId field
-    for (const candidate of candidates) {
-      const snap = await db.collection('bookings').where('bookingId', '==', candidate).limit(1).get();
-      if (!snap.empty) {
-        bookingDoc = snap.docs[0];
-        break;
+    if (rawId) {
+      const upperId = rawId.toUpperCase();
+      const candidates = Array.from(new Set([rawId, upperId, /^\d+$/.test(rawId) ? `SB-${rawId}` : ''].filter(Boolean)));
+
+      // 1. Try matching by bookingId field
+      for (const candidate of candidates) {
+        const snap = await db.collection('bookings').where('bookingId', '==', candidate).limit(1).get();
+        if (!snap.empty) {
+          bookingDoc = snap.docs[0];
+          break;
+        }
+      }
+
+      // 2. Fallback to Firestore document ID
+      if (!bookingDoc) {
+        const byDocId = await db.collection('bookings').doc(rawId).get();
+        if (byDocId.exists) {
+          bookingDoc = byDocId;
+        }
       }
     }
 
-    // 2. Fallback to Firestore document ID
-    if (!bookingDoc) {
-      const byDocId = await db.collection('bookings').doc(rawId).get();
-      if (byDocId.exists) {
-        bookingDoc = byDocId;
+    // 3. Lookup by guestName if provided and not yet found
+    if (!bookingDoc && rawName) {
+      const targetName = rawName.toLowerCase();
+      let snap: FirebaseFirestore.QuerySnapshot;
+      try {
+        snap = await db.collection('bookings').orderBy('createdAt', 'desc').limit(300).get();
+      } catch {
+        snap = await db.collection('bookings').limit(300).get();
       }
+
+      const docs = snap.docs;
+      bookingDoc =
+        docs.find((d) => String(d.data()?.guestName || '').trim().toLowerCase() === targetName) ||
+        docs.find((d) => String(d.data()?.guestName || '').trim().toLowerCase().startsWith(targetName)) ||
+        docs.find((d) => String(d.data()?.guestName || '').trim().toLowerCase().includes(targetName)) ||
+        null;
     }
 
     if (!bookingDoc || !bookingDoc.exists) {

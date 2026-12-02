@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 type Message = {
   sender: "bot" | "user";
@@ -41,57 +41,103 @@ export default function CustomerSupport() {
   const [detectSeconds, setDetectSeconds] = useState(0);
   const [detectedBooking, setDetectedBooking] = useState<DetectedBooking | null>(null);
   const [lookupError, setLookupError] = useState("");
+  const skipAutoLookupRef = useRef<{ bookingId?: string; name?: string }>({});
 
   useEffect(() => {
-    const trimmed = bookingId.trim();
-    if (trimmed.length < 3) {
-      setDetecting(false);
-      setDetectSeconds(0);
-      setDetectedBooking(null);
-      setLookupError("");
+    const trimmedId = bookingId.trim();
+    const trimmedName = name.trim();
+
+    const idMatchesSkip =
+      trimmedId &&
+      skipAutoLookupRef.current.bookingId &&
+      trimmedId.toLowerCase() === skipAutoLookupRef.current.bookingId;
+    const nameMatchesSkip =
+      trimmedName &&
+      skipAutoLookupRef.current.name &&
+      trimmedName.toLowerCase() === skipAutoLookupRef.current.name;
+
+    if (idMatchesSkip && nameMatchesSkip) {
+      return;
+    }
+
+    const useId = trimmedId.length >= 3 && !idMatchesSkip;
+    const useName = !useId && trimmedId.length === 0 && trimmedName.length >= 3 && !nameMatchesSkip;
+
+    if (!useId && !useName) {
+      if (trimmedId.length < 3 && trimmedName.length < 3) {
+        setDetecting(false);
+        setDetectSeconds(0);
+        setDetectedBooking(null);
+        setLookupError("");
+      }
       return;
     }
 
     let cancelled = false;
-    setDetecting(true);
-    setDetectSeconds(5);
-    setDetectedBooking(null);
-    setLookupError("");
+    let countdownInterval: ReturnType<typeof setInterval> | null = null;
 
-    const countdownInterval = setInterval(() => {
-      setDetectSeconds((prev) => (prev > 1 ? prev - 1 : 1));
-    }, 1000);
-
-    const lookupPromise = fetch(`/api/support/lookup-booking?bookingId=${encodeURIComponent(trimmed)}`, {
-      cache: "no-store",
-    })
-      .then((res) => res.json())
-      .catch(() => ({ found: false }));
-
-    const timerPromise = new Promise<void>((resolve) => setTimeout(resolve, 5000));
-
-    Promise.all([lookupPromise, timerPromise]).then(([data]) => {
-      clearInterval(countdownInterval);
+    const debounceTimer = setTimeout(() => {
       if (cancelled) return;
-      setDetecting(false);
-      setDetectSeconds(0);
+      setDetecting(true);
+      setDetectSeconds(5);
+      setDetectedBooking(null);
+      setLookupError("");
 
-      if (data?.found && data?.booking) {
-        setDetectedBooking(data.booking);
-        setLookupError("");
-        setName((prev) => (prev.trim() ? prev : data.booking.guestName || ""));
-        setEmail((prev) => (prev.trim() ? prev : data.booking.guestEmail || ""));
-      } else {
-        setDetectedBooking(null);
-        setLookupError("No matching booking found for this ID. Please double-check your Booking ID.");
-      }
-    });
+      countdownInterval = setInterval(() => {
+        setDetectSeconds((prev) => (prev > 1 ? prev - 1 : 1));
+      }, 1000);
+
+      const queryParam = useId
+        ? `bookingId=${encodeURIComponent(trimmedId)}`
+        : `guestName=${encodeURIComponent(trimmedName)}`;
+
+      const lookupPromise = fetch(`/api/support/lookup-booking?${queryParam}`, {
+        cache: "no-store",
+      })
+        .then((res) => res.json())
+        .catch(() => ({ found: false }));
+
+      const timerPromise = new Promise<void>((resolve) => setTimeout(resolve, 5000));
+
+      Promise.all([lookupPromise, timerPromise]).then(([data]) => {
+        if (countdownInterval) clearInterval(countdownInterval);
+        if (cancelled) return;
+        setDetecting(false);
+        setDetectSeconds(0);
+
+        if (data?.found && data?.booking) {
+          setDetectedBooking(data.booking);
+          setLookupError("");
+          const matchedId = String(data.booking.bookingId || "").trim();
+          const matchedName = String(data.booking.guestName || "").trim();
+          skipAutoLookupRef.current = {
+            bookingId: matchedId.toLowerCase(),
+            name: matchedName.toLowerCase(),
+          };
+          if (!trimmedId && matchedId) {
+            setBookingId(matchedId);
+          }
+          if (!trimmedName && matchedName) {
+            setName(matchedName);
+          }
+          setEmail((prev) => (prev.trim() ? prev : data.booking.guestEmail || ""));
+        } else {
+          setDetectedBooking(null);
+          setLookupError(
+            useId
+              ? "No matching booking found for this ID. Please double-check your Booking ID."
+              : "No matching booking found for this guest name. You can enter your Booking ID below."
+          );
+        }
+      });
+    }, 400);
 
     return () => {
       cancelled = true;
-      clearInterval(countdownInterval);
+      clearTimeout(debounceTimer);
+      if (countdownInterval) clearInterval(countdownInterval);
     };
-  }, [bookingId]);
+  }, [bookingId, name]);
 
   const [messages, setMessages] = useState<Message[]>([
     {
