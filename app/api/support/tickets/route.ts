@@ -32,6 +32,10 @@ export async function POST(request: NextRequest) {
     const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
     const customerEmail = typeof body.customerEmail === 'string' ? body.customerEmail.trim().toLowerCase() : '';
 
+    if (!bookingId) {
+      return NextResponse.json({ error: 'Booking ID is required.' }, { status: 400 });
+    }
+
     if (!message) {
       return NextResponse.json({ error: 'Please enter your message.' }, { status: 400 });
     }
@@ -48,7 +52,7 @@ export async function POST(request: NextRequest) {
       ticketId,
       category,
       message,
-      bookingId: bookingId || null,
+      bookingId,
       customerName: customerName || null,
       customerEmail: customerEmail || null,
       status: 'open',

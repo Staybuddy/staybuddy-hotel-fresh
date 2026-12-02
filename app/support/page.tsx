@@ -34,6 +34,17 @@ export default function CustomerSupport() {
   async function sendMessage(e: React.FormEvent) {
     e.preventDefault();
 
+    if (!bookingId.trim()) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          sender: "bot",
+          text: "Please enter your Booking ID first so we can assist you.",
+        },
+      ]);
+      return;
+    }
+
     if (!message.trim()) return;
 
     const userMessage = message.trim();
@@ -55,7 +66,7 @@ export default function CustomerSupport() {
         body: JSON.stringify({
           category,
           message: userMessage,
-          bookingId,
+          bookingId: bookingId.trim(),
           customerName: name,
           customerEmail: email,
         }),
@@ -126,9 +137,10 @@ export default function CustomerSupport() {
             />
 
             <input
-              placeholder="Booking ID (if applicable)"
+              placeholder="Booking ID * (Required)"
               value={bookingId}
               onChange={(e) => setBookingId(e.target.value)}
+              required
             />
           </div>
 
