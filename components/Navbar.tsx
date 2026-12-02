@@ -117,6 +117,7 @@ export default function Navbar({ middleContent, extendedContent }: { middleConte
 
           {/* Right Nav */}
           <div style={{ flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+            <Link href="/support" className="btn btn-ghost hide-mobile" style={{ fontWeight: 600 }}>Support</Link>
             {!activeUser && status !== 'loading' && (
               <>
                 <Link href="/partner" className="btn btn-ghost hide-mobile" style={{ fontWeight: 600 }}>List Your Hotel</Link>
@@ -174,6 +175,7 @@ export default function Navbar({ middleContent, extendedContent }: { middleConte
                           { label: 'My Wallet', href: '/wallet', icon: '💰' },
                           { label: 'My Bookings', href: '/my-bookings', icon: '📋' },
                           { label: 'My Wishlist', href: '/wishlist', icon: '❤️' },
+                          { label: 'Customer Support', href: '/support', icon: '💬' },
                         ].map(item => (
                           <Link key={item.label} href={item.href} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 16px', fontSize: '0.875rem', color: 'var(--text-primary)', transition: 'background var(--transition-fast)' }}
                             onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-secondary)')}

@@ -2052,7 +2052,7 @@ export default function HomeClient({ initialHotels, recentReviews = [] }: { init
                     return (
                       <Link
                         key={link}
-                        href={link === 'Hotels' ? '/hotels' : link === 'Destinations' ? '/hotels' : link === 'Deals' ? '/hotels?sort=price_asc' : link === 'Hotel Onboarding' ? '/partner' : '#'}
+                        href={link === 'Hotels' ? '/hotels' : link === 'Destinations' ? '/hotels' : link === 'Deals' ? '/hotels?sort=price_asc' : link === 'Hotel Onboarding' ? '/partner' : (link === 'Help Center' || link === 'Contact Us') ? '/support' : '#'}
                         style={{ fontSize: '0.875rem', color: link === 'Hotel Onboarding' ? '#f97316' : '#64748b', fontWeight: link === 'Hotel Onboarding' ? 700 : 500, transition: 'color var(--transition-fast)', textDecoration: 'none' }}
                         onMouseEnter={e => (e.currentTarget.style.color = 'var(--brand-400)')}
                         onMouseLeave={e => (e.currentTarget.style.color = link === 'Hotel Onboarding' ? '#f97316' : '#64748b')}
