@@ -72,9 +72,47 @@ export async function GET() {
   try {
     const snap = await db.collection('support_tickets').orderBy('createdAt', 'desc').limit(100).get();
     const tickets = snap.docs.map((doc) => ({ _id: doc.id, ...doc.data() }));
-    return NextResponse.json({ tickets });
+    return NextResponse.json({ tickets }, {
+      headers: {
+        'Cache-Control': 'no-cache, no-store, max-age=0, must-revalidate',
+        'Pragma': 'no-cache',
+      },
+    });
   } catch (error: any) {
     console.error('Support ticket GET error:', error);
     return NextResponse.json({ error: error?.message || 'Failed to fetch support tickets' }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const id = typeof body.id === 'string' ? body.id.trim() : '';
+    const status = typeof body.status === 'string' ? body.status.trim() : '';
+    const allowedStatuses = new Set(['open', 'in_progress', 'resolved', 'closed']);
+
+    if (!id) {
+      return NextResponse.json({ error: 'Ticket ID is required.' }, { status: 400 });
+    }
+    if (!allowedStatuses.has(status)) {
+      return NextResponse.json({ error: 'Invalid ticket status.' }, { status: 400 });
+    }
+
+    const docRef = db.collection('support_tickets').doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) {
+      return NextResponse.json({ error: 'Ticket not found.' }, { status: 404 });
+    }
+
+    await docRef.update({
+      status,
+      updatedAt: new Date().toISOString(),
+    });
+
+    const updated = await docRef.get();
+    return NextResponse.json({ success: true, ticket: { _id: updated.id, ...updated.data() } });
+  } catch (error: any) {
+    console.error('Support ticket PATCH error:', error);
+    return NextResponse.json({ error: error?.message || 'Failed to update ticket status' }, { status: 500 });
   }
 }

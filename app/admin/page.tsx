@@ -22,6 +22,7 @@ const NAV = [
   { id: 'agreements', label: 'Partner Agreements', icon: '📜' },
   { id: 'tax_invoices', label: 'Tax Invoices', icon: '🧾' },
   { id: 'trade_shows', label: 'Trade Shows Extractor', icon: '🎯' },
+  { id: 'tickets', label: 'Support Tickets', icon: '🎫' },
 ];
 
 export default function AdminDashboard() {
@@ -37,6 +38,8 @@ export default function AdminDashboard() {
   const [extranetModalTab, setExtranetModalTab] = useState<'property' | 'location' | 'amenities' | 'rooms' | 'photos' | 'policies'>('property');
   const [extranetAiLoading, setExtranetAiLoading] = useState(false);
   const [taxInvoices, setTaxInvoices] = useState<any[]>([]);
+  const [supportTickets, setSupportTickets] = useState<any[]>([]);
+  const [ticketFilter, setTicketFilter] = useState<'all' | 'open' | 'in_progress' | 'resolved' | 'closed'>('all');
   const getLocalDateString = () => {
     const today = new Date();
     return today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
@@ -374,15 +377,24 @@ export default function AdminDashboard() {
   async function fetchAll(showLoadingIndicator = true) {
     if (showLoadingIndicator) setLoading(true);
     try {
-      const [hotelRes, bookingRes, userRes, partnerRes, invoiceRes, staffRes] = await Promise.all([
+      const [hotelRes, bookingRes, userRes, partnerRes, invoiceRes, staffRes, ticketsRes] = await Promise.all([
         fetch('/api/admin/hotels', { cache: 'no-store' }),
         fetch('/api/admin/bookings', { cache: 'no-store' }),
         fetch('/api/admin/users'),
         fetch('/api/admin/partners'),
         fetch('/api/admin/tax-invoices'),
         fetch('/api/admin/onboarding-staff'),
+        fetch('/api/support/tickets', { cache: 'no-store' }).catch(() => null),
       ]);
-      const [hData, bData, uData, pData, iData, sData] = await Promise.all([hotelRes.json(), bookingRes.json(), userRes.json(), partnerRes.json(), invoiceRes.json(), staffRes.json()]);
+      const [hData, bData, uData, pData, iData, sData, tData] = await Promise.all([
+        hotelRes.json(),
+        bookingRes.json(),
+        userRes.json(),
+        partnerRes.json(),
+        invoiceRes.json(),
+        staffRes.json(),
+        ticketsRes && ticketsRes.ok ? ticketsRes.json() : Promise.resolve({ tickets: [] }),
+      ]);
 
       const h = hData.hotels || [];
       const b = bData.bookings || [];
@@ -390,6 +402,7 @@ export default function AdminDashboard() {
       const p = pData.partners || [];
       const inv = iData.invoices || [];
       const s = sData.staff || [];
+      const t = tData.tickets || [];
 
       setHotels(h);
       setBookings(b);
@@ -397,6 +410,7 @@ export default function AdminDashboard() {
       setPartners(p);
       setTaxInvoices(inv);
       setOnboardingStaff(s);
+      setSupportTickets(t);
 
       const paidBookings = b.filter((bk: any) => bk.paymentStatus === 'paid');
       const revenue = paidBookings.reduce((s: number, bk: any) => s + (Number(bk.totalPrice) || 0), 0);
@@ -843,6 +857,11 @@ export default function AdminDashboard() {
               )}
               {item.id === 'requests' && stats.pendingHotels > 0 && (
                 <span style={{ marginLeft: 'auto', background: '#f97316', color: 'white', borderRadius: 10, fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', animation: 'blink 1.5s infinite' }}>{stats.pendingHotels}</span>
+              )}
+              {item.id === 'tickets' && supportTickets.filter((t: any) => !t.status || t.status === 'open' || t.status === 'in_progress').length > 0 && (
+                <span style={{ marginLeft: 'auto', background: '#f97316', color: 'white', borderRadius: 10, fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px' }}>
+                  {supportTickets.filter((t: any) => !t.status || t.status === 'open' || t.status === 'in_progress').length}
+                </span>
               )}
               {item.id === 'partner_approvals' && stats.pendingPartners > 0 && (
                 <span style={{ marginLeft: 'auto', background: '#f97316', color: 'white', borderRadius: 10, fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', animation: 'blink 1.5s infinite' }}>{stats.pendingPartners}</span>
@@ -2690,6 +2709,159 @@ export default function AdminDashboard() {
               <TradeShowExtractor />
             </div>
           )}
+
+          {/* ===== SUPPORT TICKETS ===== */}
+          {activeTab === 'tickets' && (() => {
+            const openCount = supportTickets.filter((t: any) => !t.status || t.status === 'open').length;
+            const inProgressCount = supportTickets.filter((t: any) => t.status === 'in_progress').length;
+            const resolvedCount = supportTickets.filter((t: any) => t.status === 'resolved' || t.status === 'closed').length;
+            const filteredTickets = supportTickets.filter((t: any) => {
+              const st = t.status || 'open';
+              if (ticketFilter === 'all') return true;
+              return st === ticketFilter;
+            });
+
+            async function handleTicketStatusChange(id: string, newStatus: string) {
+              try {
+                const res = await fetch('/api/support/tickets', {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ id, status: newStatus }),
+                });
+                if (!res.ok) {
+                  const err = await res.json().catch(() => ({}));
+                  alert(err.error || 'Failed to update ticket status');
+                  return;
+                }
+                setSupportTickets((prev: any[]) =>
+                  prev.map((tk: any) => (tk._id === id ? { ...tk, status: newStatus } : tk))
+                );
+              } catch (e) {
+                console.error(e);
+                alert('Failed to update ticket status');
+              }
+            }
+
+            return (
+              <div className="fade-in">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
+                  <div>
+                    <h2 style={{ margin: '0 0 4px', fontSize: '1.35rem', fontWeight: 800, color: '#0f172a' }}>🎫 Customer Support Tickets</h2>
+                    <p style={{ margin: 0, fontSize: '0.88rem', color: '#64748b' }}>View and manage customer tokens and issues submitted from /support.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fetchAll(false)}
+                    style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #cbd5e1', background: 'white', fontWeight: 700, fontSize: '0.84rem', cursor: 'pointer', color: '#0f172a' }}
+                  >
+                    ↻ Refresh Tickets
+                  </button>
+                </div>
+
+                {/* Summary Cards */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
+                  <div style={{ background: 'white', padding: 16, borderRadius: 12, border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Total Tickets</div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0f172a', marginTop: 4 }}>{supportTickets.length}</div>
+                  </div>
+                  <div style={{ background: '#fff7ed', padding: 16, borderRadius: 12, border: '1px solid #fed7aa' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#c2410c', textTransform: 'uppercase' }}>Open</div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#ea580c', marginTop: 4 }}>{openCount}</div>
+                  </div>
+                  <div style={{ background: '#eff6ff', padding: 16, borderRadius: 12, border: '1px solid #bfdbfe' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#1d4ed8', textTransform: 'uppercase' }}>In Progress</div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#2563eb', marginTop: 4 }}>{inProgressCount}</div>
+                  </div>
+                  <div style={{ background: '#f0fdf4', padding: 16, borderRadius: 12, border: '1px solid #bbf7d0' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase' }}>Resolved / Closed</div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#16a34a', marginTop: 4 }}>{resolvedCount}</div>
+                  </div>
+                </div>
+
+                {/* Filter Pills */}
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
+                  {(['all', 'open', 'in_progress', 'resolved', 'closed'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setTicketFilter(st)}
+                      style={{
+                        padding: '7px 14px',
+                        borderRadius: 999,
+                        border: ticketFilter === st ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                        background: ticketFilter === st ? '#eff6ff' : 'white',
+                        color: ticketFilter === st ? '#1d4ed8' : '#475569',
+                        fontWeight: 700,
+                        fontSize: '0.82rem',
+                        cursor: 'pointer',
+                        textTransform: 'capitalize',
+                      }}
+                    >
+                      {st === 'all' ? 'All' : st.replace('_', ' ')}
+                    </button>
+                  ))}
+                </div>
+
+                {filteredTickets.length === 0 ? (
+                  <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', padding: 36, textAlign: 'center', color: '#64748b' }}>
+                    No support tickets found in this view.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {filteredTickets.map((tk: any) => {
+                      const st = tk.status || 'open';
+                      const badgeColors =
+                        st === 'resolved' || st === 'closed'
+                          ? { bg: '#dcfce7', color: '#166534' }
+                          : st === 'in_progress'
+                          ? { bg: '#dbeafe', color: '#1e40af' }
+                          : { bg: '#ffedd5', color: '#c2410c' };
+                      return (
+                        <div key={tk._id} style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', padding: 18, boxShadow: '0 2px 6px rgba(15,23,42,0.03)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+                            <div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <span style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a' }}>{tk.ticketId || tk._id?.slice(-6)}</span>
+                                <span style={{ background: '#f1f5f9', color: '#334155', padding: '2px 8px', borderRadius: 6, fontSize: '0.75rem', fontWeight: 700 }}>
+                                  Booking: {tk.bookingId || 'N/A'}
+                                </span>
+                                <span style={{ background: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: 6, fontSize: '0.75rem', fontWeight: 700 }}>
+                                  {tk.category || 'General enquiry'}
+                                </span>
+                              </div>
+                              <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 4 }}>
+                                {tk.customerName || 'Guest'}{tk.customerEmail ? ` • ${tk.customerEmail}` : ''}{tk.createdAt ? ` • ${new Date(tk.createdAt).toLocaleString()}` : ''}
+                              </div>
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span style={{ background: badgeColors.bg, color: badgeColors.color, padding: '4px 10px', borderRadius: 999, fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                                {st.replace('_', ' ')}
+                              </span>
+                              <select
+                                value={st}
+                                onChange={(e) => handleTicketStatusChange(tk._id, e.target.value)}
+                                style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.8rem', fontWeight: 600, background: 'white', cursor: 'pointer' }}
+                              >
+                                <option value="open">Open</option>
+                                <option value="in_progress">In Progress</option>
+                                <option value="resolved">Resolved</option>
+                                <option value="closed">Closed</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div style={{ background: '#f8fafc', borderRadius: 10, padding: '12px 14px', fontSize: '0.9rem', color: '#1e293b', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                            {tk.message}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
         </div>
       </main>
