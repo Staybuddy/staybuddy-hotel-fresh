@@ -2832,6 +2832,11 @@ export default function AdminDashboard() {
                               <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 4 }}>
                                 {tk.customerName || 'Guest'}{tk.customerEmail ? ` • ${tk.customerEmail}` : ''}{tk.createdAt ? ` • ${new Date(tk.createdAt).toLocaleString()}` : ''}
                               </div>
+                              {(tk.hotelName || tk.hotelOwnerName || tk.hotelOwnerPhone) && (
+                                <div style={{ fontSize: '0.8rem', color: '#334155', marginTop: 4, fontWeight: 600 }}>
+                                  {tk.hotelName ? `🏨 ${tk.hotelName}` : ''}{tk.hotelOwnerName ? ` • 🧑‍💼 ${tk.hotelOwnerName}` : ''}{tk.hotelOwnerPhone ? ` • 📞 ${tk.hotelOwnerPhone}` : ''}
+                                </div>
+                              )}
                             </div>
 
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

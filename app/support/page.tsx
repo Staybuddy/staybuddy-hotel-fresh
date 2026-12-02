@@ -1,10 +1,24 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 type Message = {
   sender: "bot" | "user";
   text: string;
+};
+
+type DetectedBooking = {
+  id: string;
+  bookingId: string;
+  guestName: string;
+  guestEmail: string;
+  checkIn?: string;
+  checkOut?: string;
+  status?: string;
+  hotelName: string;
+  hotelCity?: string;
+  hotelOwnerName: string;
+  hotelOwnerPhone: string;
 };
 
 const categories = [
@@ -23,6 +37,61 @@ export default function CustomerSupport() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
+  const [detecting, setDetecting] = useState(false);
+  const [detectSeconds, setDetectSeconds] = useState(0);
+  const [detectedBooking, setDetectedBooking] = useState<DetectedBooking | null>(null);
+  const [lookupError, setLookupError] = useState("");
+
+  useEffect(() => {
+    const trimmed = bookingId.trim();
+    if (trimmed.length < 3) {
+      setDetecting(false);
+      setDetectSeconds(0);
+      setDetectedBooking(null);
+      setLookupError("");
+      return;
+    }
+
+    let cancelled = false;
+    setDetecting(true);
+    setDetectSeconds(5);
+    setDetectedBooking(null);
+    setLookupError("");
+
+    const countdownInterval = setInterval(() => {
+      setDetectSeconds((prev) => (prev > 1 ? prev - 1 : 1));
+    }, 1000);
+
+    const lookupPromise = fetch(`/api/support/lookup-booking?bookingId=${encodeURIComponent(trimmed)}`, {
+      cache: "no-store",
+    })
+      .then((res) => res.json())
+      .catch(() => ({ found: false }));
+
+    const timerPromise = new Promise<void>((resolve) => setTimeout(resolve, 5000));
+
+    Promise.all([lookupPromise, timerPromise]).then(([data]) => {
+      clearInterval(countdownInterval);
+      if (cancelled) return;
+      setDetecting(false);
+      setDetectSeconds(0);
+
+      if (data?.found && data?.booking) {
+        setDetectedBooking(data.booking);
+        setLookupError("");
+        setName((prev) => (prev.trim() ? prev : data.booking.guestName || ""));
+        setEmail((prev) => (prev.trim() ? prev : data.booking.guestEmail || ""));
+      } else {
+        setDetectedBooking(null);
+        setLookupError("No matching booking found for this ID. Please double-check your Booking ID.");
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      clearInterval(countdownInterval);
+    };
+  }, [bookingId]);
 
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -69,6 +138,9 @@ export default function CustomerSupport() {
           bookingId: bookingId.trim(),
           customerName: name,
           customerEmail: email,
+          hotelName: detectedBooking?.hotelName || "",
+          hotelOwnerName: detectedBooking?.hotelOwnerName || "",
+          hotelOwnerPhone: detectedBooking?.hotelOwnerPhone || "",
         }),
       });
 
@@ -142,6 +214,54 @@ export default function CustomerSupport() {
               onChange={(e) => setBookingId(e.target.value)}
               required
             />
+
+            {detecting && (
+              <div className="detecting-card">
+                <div className="detecting-row">
+                  <span className="spinner" />
+                  <span>Detecting booking, hotel &amp; partner details... ({detectSeconds}s)</span>
+                </div>
+                <div className="progress-track">
+                  <div className="progress-fill" />
+                </div>
+              </div>
+            )}
+
+            {!detecting && detectedBooking && (
+              <div className="detected-card">
+                <div className="detected-top">
+                  <span className="verified-pill">✓ Booking Detected</span>
+                  <span className="booking-code">{detectedBooking.bookingId}</span>
+                </div>
+                <div className="detected-grid">
+                  <div className="detected-item">
+                    <span className="item-label">🏨 Hotel Name</span>
+                    <span className="item-value">
+                      {detectedBooking.hotelName}
+                      {detectedBooking.hotelCity ? `, ${detectedBooking.hotelCity}` : ""}
+                    </span>
+                  </div>
+                  <div className="detected-item">
+                    <span className="item-label">👤 Guest Name</span>
+                    <span className="item-value">{detectedBooking.guestName}</span>
+                  </div>
+                  <div className="detected-item">
+                    <span className="item-label">🧑‍💼 Hotel Partner Name</span>
+                    <span className="item-value">{detectedBooking.hotelOwnerName}</span>
+                  </div>
+                  <div className="detected-item">
+                    <span className="item-label">📞 Partner Number</span>
+                    <a className="item-phone" href={`tel:${detectedBooking.hotelOwnerPhone}`}>
+                      {detectedBooking.hotelOwnerPhone}
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!detecting && lookupError && (
+              <div className="lookup-error">{lookupError}</div>
+            )}
           </div>
 
           <div className="category-section">
@@ -292,6 +412,146 @@ export default function CustomerSupport() {
           padding: 12px 16px 0;
           display: grid;
           gap: 9px;
+        }
+
+        .detecting-card {
+          background: #fff7ed;
+          border: 1px solid #fed7aa;
+          border-radius: 12px;
+          padding: 12px 14px;
+          font-size: 13px;
+          font-weight: 600;
+          color: #c2410c;
+        }
+
+        .detecting-row {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          margin-bottom: 8px;
+        }
+
+        .spinner {
+          width: 15px;
+          height: 15px;
+          border: 2px solid #fdba74;
+          border-top-color: #ea580c;
+          border-radius: 50%;
+          animation: spin 0.8s linear infinite;
+          flex-shrink: 0;
+        }
+
+        .progress-track {
+          width: 100%;
+          height: 5px;
+          background: #ffedd5;
+          border-radius: 999px;
+          overflow: hidden;
+        }
+
+        .progress-fill {
+          height: 100%;
+          background: linear-gradient(90deg, #f97316, #ea580c);
+          animation: fillFiveSec 5s linear forwards;
+        }
+
+        .detected-card {
+          background: linear-gradient(135deg, #fffaf5 0%, #ffffff 100%);
+          border: 1.5px solid #f5caa6;
+          border-radius: 14px;
+          padding: 14px 16px;
+          box-shadow: 0 6px 18px rgba(233, 120, 45, 0.12);
+        }
+
+        .detected-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          margin-bottom: 12px;
+          padding-bottom: 8px;
+          border-bottom: 1px dashed #f2d8c5;
+        }
+
+        .verified-pill {
+          background: #dcfce7;
+          color: #166534;
+          font-size: 11px;
+          font-weight: 800;
+          padding: 4px 10px;
+          border-radius: 999px;
+          letter-spacing: 0.3px;
+        }
+
+        .booking-code {
+          font-size: 12px;
+          font-weight: 800;
+          color: #263b52;
+          background: #f1f5f9;
+          padding: 4px 10px;
+          border-radius: 8px;
+        }
+
+        .detected-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 10px 14px;
+        }
+
+        .detected-item {
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+        }
+
+        .item-label {
+          font-size: 11px;
+          font-weight: 700;
+          color: #777;
+          text-transform: uppercase;
+          letter-spacing: 0.4px;
+        }
+
+        .item-value {
+          font-size: 13.5px;
+          font-weight: 700;
+          color: #263b52;
+        }
+
+        .item-phone {
+          font-size: 13.5px;
+          font-weight: 800;
+          color: #e9782d;
+          text-decoration: none;
+        }
+
+        .item-phone:hover {
+          text-decoration: underline;
+        }
+
+        .lookup-error {
+          background: #fef2f2;
+          border: 1px solid #fecaca;
+          color: #b91c1c;
+          border-radius: 10px;
+          padding: 10px 12px;
+          font-size: 12.5px;
+          font-weight: 600;
+        }
+
+        @keyframes spin {
+          to {
+            transform: rotate(360deg);
+          }
+        }
+
+        @keyframes fillFiveSec {
+          from {
+            width: 0%;
+          }
+          to {
+            width: 100%;
+          }
         }
 
         input, select {

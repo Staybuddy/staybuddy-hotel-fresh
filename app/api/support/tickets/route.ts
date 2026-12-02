@@ -31,6 +31,9 @@ export async function POST(request: NextRequest) {
     const bookingId = typeof body.bookingId === 'string' ? body.bookingId.trim() : '';
     const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
     const customerEmail = typeof body.customerEmail === 'string' ? body.customerEmail.trim().toLowerCase() : '';
+    const hotelName = typeof body.hotelName === 'string' ? body.hotelName.trim() : '';
+    const hotelOwnerName = typeof body.hotelOwnerName === 'string' ? body.hotelOwnerName.trim() : '';
+    const hotelOwnerPhone = typeof body.hotelOwnerPhone === 'string' ? body.hotelOwnerPhone.trim() : '';
 
     if (!bookingId) {
       return NextResponse.json({ error: 'Booking ID is required.' }, { status: 400 });
@@ -55,6 +58,9 @@ export async function POST(request: NextRequest) {
       bookingId,
       customerName: customerName || null,
       customerEmail: customerEmail || null,
+      hotelName: hotelName || null,
+      hotelOwnerName: hotelOwnerName || null,
+      hotelOwnerPhone: hotelOwnerPhone || null,
       status: 'open',
       createdAt: new Date().toISOString(),
     });
