@@ -7,6 +7,7 @@ import Logo from '@/components/Logo';
 import DateRangePicker from '@/components/DateRangePicker';
 import { compressImage } from '@/lib/imageUtils';
 import { getPropertyTypeConfig } from '@/lib/propertyTypes';
+import HotelPartnerRegistration from '@/components/HotelPartnerRegistration';
 import { parseCoordinates } from '@/lib/coordinates';
 import { detectCityFromCoordinates } from '@/lib/transitHubs';
 import PartnerExtranetIntroModal from '@/components/PartnerExtranetIntroModal';
@@ -368,7 +369,7 @@ export default function PartnerDashboard() {
   }
 
   useEffect(() => {
-    if (status === 'unauthenticated') { router.push('/partner/login'); return; }
+    if (status === 'unauthenticated') { setLoading(false); return; }
     if (status === 'authenticated') {
       const role = (session.user as any)?.role;
       if (role !== 'partner' && role !== 'admin' && role !== 'onboarder' && role !== 'agent') { router.push('/'); return; }
@@ -1223,6 +1224,10 @@ export default function PartnerDashboard() {
       </div>
     </div>
   );
+
+  if (status === 'unauthenticated') {
+    return <HotelPartnerRegistration />;
+  }
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg-secondary)', position: 'relative' }}>
