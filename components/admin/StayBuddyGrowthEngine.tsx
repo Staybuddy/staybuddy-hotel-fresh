@@ -141,7 +141,9 @@ export default function StayBuddyGrowthEngine() {
   const [showGoogleConfig, setShowGoogleConfig] = useState(false);
   const [savingGoogleConfig, setSavingGoogleConfig] = useState(false);
   const [liveGoogleCampaigns, setLiveGoogleCampaigns] = useState<any[]>([]);
+  const [liveGoogleError, setLiveGoogleError] = useState("");
   const [loadingLiveMetrics, setLoadingLiveMetrics] = useState(false);
+  const [publishingToGoogle, setPublishingToGoogle] = useState(false);
   const [gAdsForm, setGAdsForm] = useState({
     customerId: "",
     developerToken: "",
@@ -239,6 +241,7 @@ export default function StayBuddyGrowthEngine() {
         if (data.liveMetrics?.campaigns) {
           setLiveGoogleCampaigns(data.liveMetrics.campaigns);
         }
+        setLiveGoogleError(data.liveMetrics?.error || "");
       }
     } catch (_) {} finally {
       if (withMetrics) setLoadingLiveMetrics(false);
@@ -387,6 +390,36 @@ export default function StayBuddyGrowthEngine() {
     } catch (err: any) {
       setError(err?.message || "Failed to initiate payment.");
       setPaying(false);
+    }
+  }
+
+  async function handlePublishDirectlyToGoogle() {
+    if (!campaign) return;
+    const cId = campaign._id || campaign.campaignId;
+    if (!cId) return;
+    setPublishingToGoogle(true);
+    setError("");
+    setPaymentSuccessMsg("");
+    try {
+      const res = await fetch("/api/admin/marketing/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "publish_to_google",
+          campaignId: cId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to publish campaign to Google Ads.");
+      }
+      if (data.campaign) setCampaign(data.campaign);
+      setPaymentSuccessMsg(`🚀 Campaign "${campaign.name}" is now created & LIVE inside your Google Ads account! Make sure Google Ads Billing has funds.`);
+      fetchSavedCampaigns(true);
+    } catch (err: any) {
+      setError(err?.message || "Failed to publish directly to Google Ads.");
+    } finally {
+      setPublishingToGoogle(false);
     }
   }
 
@@ -892,6 +925,25 @@ export default function StayBuddyGrowthEngine() {
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 18 }}>
               <button
                 type="button"
+                disabled={!checkedGoogleSetup || publishingToGoogle}
+                onClick={handlePublishDirectlyToGoogle}
+                style={{
+                  borderRadius: 10,
+                  background: !checkedGoogleSetup ? "#fdba74" : "linear-gradient(135deg, #f97316, #ea580c)",
+                  color: "white",
+                  border: "none",
+                  padding: "13px 22px",
+                  fontWeight: 800,
+                  fontSize: "0.92rem",
+                  cursor: !checkedGoogleSetup ? "not-allowed" : publishingToGoogle ? "wait" : "pointer",
+                  boxShadow: checkedGoogleSetup ? "0 4px 14px rgba(234, 88, 12, 0.25)" : "none",
+                }}
+              >
+                {publishingToGoogle ? "⏳ Publishing to Google Ads..." : "🚀 Publish Directly to Google Ads Now"}
+              </button>
+
+              <button
+                type="button"
                 disabled={paying || campaign.paymentStatus === "paid" || !checkedGoogleSetup}
                 onClick={handlePayViaRazorpay}
                 style={{
@@ -1082,6 +1134,11 @@ export default function StayBuddyGrowthEngine() {
               {loadingLiveMetrics ? "Refreshing..." : "↻ Refresh Live Stats"}
             </button>
           </div>
+          {liveGoogleError && (
+            <div style={{ padding: 12, marginBottom: 12, background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 10, fontSize: "0.82rem", color: "#b91c1c", fontWeight: 600 }}>
+              Google Ads API Note: {liveGoogleError}
+            </div>
+          )}
           {liveGoogleCampaigns.length === 0 ? (
             <div style={{ padding: 16, background: "#f8fafc", borderRadius: 10, fontSize: "0.85rem", color: "#64748b" }}>
               Connected! No active campaigns returned yet — publish your first campaign above or click Refresh Live Stats.

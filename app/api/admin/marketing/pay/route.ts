@@ -132,6 +132,43 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    if (action === 'publish_to_google') {
+      const googleResult = await publishCampaignToGoogleAds({
+        name: campData.name || 'StayBuddy Campaign',
+        dailyBudgetRupees: Number(campData.dailyBudget) || 500,
+        keywords: Array.isArray(campData.keywords) ? campData.keywords : [],
+        negativeKeywords: Array.isArray(campData.negativeKeywords) ? campData.negativeKeywords : [],
+        headlines: Array.isArray(campData.ads?.headlines) ? campData.ads.headlines : [],
+        descriptions: Array.isArray(campData.ads?.descriptions) ? campData.ads.descriptions : [],
+        finalUrl: campData.ads?.finalUrl || 'https://staybuddy.in/hotels',
+        callPhone: campData.ads?.callExtension?.phone,
+      });
+
+      if (!googleResult.published) {
+        return NextResponse.json({
+          success: false,
+          error: googleResult.error || 'Failed to publish campaign to Google Ads.',
+          googleResult,
+        }, { status: 400 });
+      }
+
+      await docRef.update({
+        status: 'Live on Google Ads',
+        googleAdsPublished: true,
+        googleAdsCampaignResourceName: googleResult.campaignResourceName || null,
+        googleAdsAdGroupResourceName: googleResult.adGroupResourceName || null,
+        googleAdsSyncError: null,
+        updatedAt: new Date().toISOString(),
+      });
+
+      const updated = await docRef.get();
+      return NextResponse.json({
+        success: true,
+        campaign: { _id: updated.id, ...updated.data() },
+        googleResult,
+      });
+    }
+
     if (action === 'mark_google_paid') {
       await docRef.update({
         paymentStatus: 'paid_google',

@@ -318,32 +318,44 @@ export async function fetchGoogleAdsMetrics(): Promise<{
       headers['login-customer-id'] = creds.loginCustomerId;
     }
 
-    const res = await fetch(
-      `https://googleads.googleapis.com/v26/customers/${creds.customerId}/googleAds:search`,
-      {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          query: `
-            SELECT
-              campaign.id,
-              campaign.resource_name,
-              campaign.name,
-              campaign.status,
-              metrics.impressions,
-              metrics.clicks,
-              metrics.cost_micros,
-              metrics.conversions
-            FROM campaign
-            WHERE campaign.status != 'REMOVED'
-            ORDER BY metrics.impressions DESC
-            LIMIT 25
-          `,
-        }),
-      }
-    );
+    const queryBody = JSON.stringify({
+      query: `
+        SELECT
+          campaign.id,
+          campaign.resource_name,
+          campaign.name,
+          campaign.status,
+          metrics.impressions,
+          metrics.clicks,
+          metrics.cost_micros,
+          metrics.conversions
+        FROM campaign
+        WHERE campaign.status != 'REMOVED'
+        ORDER BY metrics.impressions DESC
+        LIMIT 25
+      `,
+    });
 
-    const data = await res.json();
+    let res = await fetch(
+      `https://googleads.googleapis.com/v26/customers/${creds.customerId}/googleAds:search`,
+      { method: 'POST', headers, body: queryBody }
+    );
+    let data = await res.json();
+
+    // If login-customer-id caused USER_PERMISSION_DENIED (e.g. account not linked under MCC yet), retry directly
+    if (!res.ok && headers['login-customer-id']) {
+      const directHeaders = { ...headers };
+      delete directHeaders['login-customer-id'];
+      const retryRes = await fetch(
+        `https://googleads.googleapis.com/v26/customers/${creds.customerId}/googleAds:search`,
+        { method: 'POST', headers: directHeaders, body: queryBody }
+      );
+      if (retryRes.ok) {
+        res = retryRes;
+        data = await retryRes.json();
+      }
+    }
+
     if (!res.ok) {
       const detailMsg = data.error?.details?.[0]?.errors?.[0]?.message || '';
       const errorCode = JSON.stringify(data.error?.details?.[0]?.errors?.[0]?.errorCode || '');
