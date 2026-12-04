@@ -15,6 +15,9 @@ export async function POST(request: NextRequest) {
     const dailyBudget = Math.min(50000, Math.max(100, Number(body.dailyBudget) || 500));
     const durationDays = Math.min(90, Math.max(1, Number(body.durationDays) || 7));
     const totalBudget = dailyBudget * durationDays;
+    const radiusKm = Number(body.radiusKm) || 5;
+    const hyperLocalAnchor = typeof body.hyperLocalAnchor === 'string' ? body.hyperLocalAnchor.trim() : '';
+    const audienceIntent = typeof body.audienceIntent === 'string' ? body.audienceIntent.trim() : '';
 
     // Inspect live approved properties in this city from Firestore so ads & URLs use real StayBuddy data
     let cityHotelCount = 0;
@@ -45,8 +48,19 @@ export async function POST(request: NextRequest) {
     const areaSuffix = locality && locality.toLowerCase() !== 'all areas' ? ` ${locality}` : '';
     const cityArea = `${city}${areaSuffix}`;
     const focusWord = propertyFocus === 'Resorts' ? 'resorts' : propertyFocus === 'Villas' ? 'villas' : 'hotels';
+    const isHyperLocal = campaignType === 'Hyper-Local Marketing' || Boolean(hyperLocalAnchor);
+
+    const hyperLocalKeywords = isHyperLocal
+      ? [
+          { keyword: `${focusWord} within ${radiusKm} km of ${locality !== 'All areas' ? locality : city}`, averageMonthlySearches: 9400, competition: 'Medium', lowTopOfPageBidRupees: 10.2, highTopOfPageBidRupees: 25.5 },
+          { keyword: `${focusWord} near ${hyperLocalAnchor ? hyperLocalAnchor.toLowerCase() : cityArea.toLowerCase()}`, averageMonthlySearches: 16200, competition: 'High', lowTopOfPageBidRupees: 13.0, highTopOfPageBidRupees: 32.4 },
+          { keyword: `same day check in ${focusWord} in ${cityArea.toLowerCase()}`, averageMonthlySearches: 7800, competition: 'Low', lowTopOfPageBidRupees: 8.9, highTopOfPageBidRupees: 22.0 },
+          { keyword: `hourly & day use rooms near ${cityArea.toLowerCase()}`, averageMonthlySearches: 6100, competition: 'Low', lowTopOfPageBidRupees: 7.8, highTopOfPageBidRupees: 19.5 },
+        ]
+      : [];
 
     const keywords = [
+      ...hyperLocalKeywords,
       { keyword: `best ${focusWord} in ${cityArea.toLowerCase()}`, averageMonthlySearches: 27100, competition: 'High', lowTopOfPageBidRupees: 14.5, highTopOfPageBidRupees: 38.2 },
       { keyword: `budget ${focusWord} in ${cityArea.toLowerCase()}`, averageMonthlySearches: 18400, competition: 'High', lowTopOfPageBidRupees: 11.2, highTopOfPageBidRupees: 29.8 },
       { keyword: `${cityArea.toLowerCase()} hotel booking`, averageMonthlySearches: 14800, competition: 'Medium', lowTopOfPageBidRupees: 12.0, highTopOfPageBidRupees: 31.5 },
@@ -102,6 +116,9 @@ export async function POST(request: NextRequest) {
       dailyBudget,
       durationDays,
       totalBudget,
+      radiusKm: isHyperLocal ? radiusKm : undefined,
+      hyperLocalAnchor: hyperLocalAnchor || undefined,
+      audienceIntent: audienceIntent || undefined,
       cityHotelCount,
       lowestPrice,
       estimatedMonthlyClicks,

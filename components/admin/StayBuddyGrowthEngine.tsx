@@ -21,6 +21,9 @@ type Campaign = {
   dailyBudget: number;
   durationDays?: number;
   totalBudget?: number;
+  radiusKm?: number;
+  hyperLocalAnchor?: string;
+  audienceIntent?: string;
   cityHotelCount?: number;
   lowestPrice?: number;
   estimatedMonthlyClicks?: number;
@@ -66,6 +69,22 @@ const CAMPAIGN_PRESETS = [
     desc: "Drive zero-commission direct bookings to StayBuddy.in.",
     focus: "Hotels & Resorts",
   },
+  {
+    id: "Hyper-Local Marketing",
+    icon: "📍",
+    title: "Hyper-Local Marketing",
+    desc: "Target guests within 2–25 km of airports, stations, IT parks & venues.",
+    focus: "Hotels",
+  },
+];
+
+const HYPER_LOCAL_ANCHORS = [
+  "✈️ Near Airport",
+  "🚆 Near Railway Station",
+  "🏢 IT Park / Tech Hub",
+  "🏥 Hospital / Medical Hub",
+  "🎪 Trade Show / Exhibition",
+  "💒 Wedding / Banquet Venue",
 ];
 
 const TARGET_CITIES = [
@@ -100,6 +119,9 @@ export default function StayBuddyGrowthEngine() {
   const [city, setCity] = useState("Hyderabad");
   const [locality, setLocality] = useState("All areas");
   const [propertyFocus, setPropertyFocus] = useState("Hotels & Resorts");
+  const [radiusKm, setRadiusKm] = useState(5);
+  const [hyperLocalAnchor, setHyperLocalAnchor] = useState("✈️ Near Airport");
+  const [audienceIntent, setAudienceIntent] = useState("Walk-in / Same-Day Check-In");
   const [loading, setLoading] = useState(false);
   const [paying, setPaying] = useState(false);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
@@ -143,6 +165,9 @@ export default function StayBuddyGrowthEngine() {
           propertyFocus,
           dailyBudget: Number(budget),
           durationDays,
+          radiusKm,
+          hyperLocalAnchor: campaignType === "Hyper-Local Marketing" ? hyperLocalAnchor : "",
+          audienceIntent: campaignType === "Hyper-Local Marketing" ? audienceIntent : "",
         }),
       });
 
@@ -424,6 +449,91 @@ export default function StayBuddyGrowthEngine() {
           </div>
         </div>
 
+        {/* HYPER-LOCAL TARGETING OPTIONS */}
+        <div style={{ marginTop: 16, padding: 16, borderRadius: 12, background: campaignType === "Hyper-Local Marketing" ? "#f0fdfa" : "#f8fafc", border: campaignType === "Hyper-Local Marketing" ? "1.5px solid #5eead4" : "1px solid #e2e8f0" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+            <div style={{ fontSize: "0.84rem", fontWeight: 800, color: "#0f766e" }}>
+              📍 Hyper-Local Radius &amp; Micro-Zone Targeting
+            </div>
+            {campaignType !== "Hyper-Local Marketing" && (
+              <button
+                type="button"
+                onClick={() => setCampaignType("Hyper-Local Marketing")}
+                style={{ fontSize: "0.75rem", fontWeight: 700, padding: "4px 10px", borderRadius: 999, border: "1px solid #0f766e", background: "white", color: "#0f766e", cursor: "pointer" }}
+              >
+                Enable Hyper-Local Mode
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+            <div>
+              <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, color: "#334155", marginBottom: 5 }}>Pin Radius (km)</label>
+              <select
+                value={radiusKm}
+                onChange={(e) => {
+                  setRadiusKm(Number(e.target.value));
+                  setCampaignType("Hyper-Local Marketing");
+                }}
+                style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: "0.85rem", background: "white" }}
+              >
+                <option value={2}>2 km (Ultra-Local)</option>
+                <option value={5}>5 km (Neighbourhood)</option>
+                <option value={10}>10 km (Zone / Hub)</option>
+                <option value={25}>25 km (City + Airport)</option>
+              </select>
+            </div>
+
+            <div>
+              <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, color: "#334155", marginBottom: 5 }}>Guest Intent</label>
+              <select
+                value={audienceIntent}
+                onChange={(e) => {
+                  setAudienceIntent(e.target.value);
+                  setCampaignType("Hyper-Local Marketing");
+                }}
+                style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: "0.85rem", background: "white" }}
+              >
+                <option value="Walk-in / Same-Day Check-In">⚡ Walk-in / Same-Day Check-In</option>
+                <option value="Transit / Layover Guests">✈️ Transit / Layover Guests</option>
+                <option value="Corporate Travellers">💼 Corporate Travellers</option>
+                <option value="Weekend Staycationers">🏖️ Weekend Staycationers</option>
+              </select>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 10 }}>
+            <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "#475569", marginBottom: 6 }}>Landmark / Micro-Zone Anchor:</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {HYPER_LOCAL_ANCHORS.map((anchor) => {
+                const active = hyperLocalAnchor === anchor && campaignType === "Hyper-Local Marketing";
+                return (
+                  <button
+                    key={anchor}
+                    type="button"
+                    onClick={() => {
+                      setHyperLocalAnchor(anchor);
+                      setCampaignType("Hyper-Local Marketing");
+                    }}
+                    style={{
+                      padding: "5px 11px",
+                      borderRadius: 999,
+                      border: active ? "1.5px solid #0f766e" : "1px solid #cbd5e1",
+                      background: active ? "#ccfbf1" : "white",
+                      color: active ? "#115e59" : "#334155",
+                      fontSize: "0.76rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {anchor}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 16 }}>
           <div style={{ background: "#fff7ed", padding: "14px 16px", borderRadius: 12, border: "1px solid #ffedd5" }}>
             <div style={{ fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>Daily Ad Spend</div>
@@ -490,7 +600,15 @@ export default function StayBuddyGrowthEngine() {
               </div>
               <div>
                 <div style={{ color: "#64748b", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>Target Location</div>
-                <div style={{ fontWeight: 700, color: "#0f172a", marginTop: 3 }}>📍 {campaign.city} · {campaign.locality}</div>
+                <div style={{ fontWeight: 700, color: "#0f172a", marginTop: 3 }}>
+                  📍 {campaign.city} · {campaign.locality}
+                  {campaign.radiusKm ? ` (${campaign.radiusKm} km radius)` : ""}
+                </div>
+                {(campaign.hyperLocalAnchor || campaign.audienceIntent) && (
+                  <div style={{ fontSize: "0.75rem", color: "#0f766e", fontWeight: 700, marginTop: 2 }}>
+                    {[campaign.hyperLocalAnchor, campaign.audienceIntent].filter(Boolean).join(" · ")}
+                  </div>
+                )}
               </div>
               <div>
                 <div style={{ color: "#64748b", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>Destination URL</div>
