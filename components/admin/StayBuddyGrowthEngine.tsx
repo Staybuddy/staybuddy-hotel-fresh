@@ -53,6 +53,12 @@ export default function StayBuddyGrowthEngine() {
   const [error, setError] = useState("");
   const [approved, setApproved] = useState(false);
   const [copiedNotice, setCopiedNotice] = useState("");
+  const [googleAdsId, setGoogleAdsId] = useState(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("staybuddy_google_ads_id") || "";
+    }
+    return "";
+  });
 
   async function discoverKeywords() {
     setLoading(true);
@@ -96,6 +102,30 @@ export default function StayBuddyGrowthEngine() {
     if (!campaign) return;
     const text = campaign.keywords.map((item) => item.keyword).join("\n");
     copyText(text, "Copied all keywords!");
+  }
+
+  function copyFullCampaignSetup() {
+    if (!campaign) return;
+    const lines = [
+      `CAMPAIGN: ${campaign.name}`,
+      `GOOGLE ADS ACCOUNT: ${googleAdsId || "Not set"}`,
+      `TARGET: ${campaign.city} (${campaign.locality})`,
+      `DAILY BUDGET: ₹${campaign.dailyBudget}`,
+      `LANDING PAGE URL: ${campaign.ads.finalUrl}`,
+      "",
+      "KEYWORDS:",
+      ...campaign.keywords.map((k) => `- ${k.keyword} (Est. CPC: ₹${k.lowTopOfPageBidRupees.toFixed(2)} - ₹${k.highTopOfPageBidRupees.toFixed(2)})`),
+      "",
+      "NEGATIVE KEYWORDS:",
+      ...campaign.negativeKeywords.map((n) => `- ${n}`),
+      "",
+      "AD HEADLINES:",
+      ...campaign.ads.headlines.map((h, i) => `${i + 1}. ${h}`),
+      "",
+      "AD DESCRIPTIONS:",
+      ...campaign.ads.descriptions.map((d, i) => `${i + 1}. ${d}`),
+    ].join("\n");
+    copyText(lines, "Copied full campaign setup (Keywords + Ads + URL)!");
   }
 
   function downloadCampaign() {
@@ -229,6 +259,43 @@ export default function StayBuddyGrowthEngine() {
               style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: "1.5px solid #fdba74", fontSize: "0.9rem", fontWeight: 700 }}
             />
           </div>
+
+          <div>
+            <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 700, color: "#334155", marginBottom: 6 }}>Google Ads Account ID (Optional)</label>
+            <input
+              type="text"
+              placeholder="e.g. 123-456-7890"
+              value={googleAdsId}
+              onChange={(e) => {
+                setGoogleAdsId(e.target.value);
+                try { localStorage.setItem("staybuddy_google_ads_id", e.target.value); } catch (_) {}
+              }}
+              style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: "1px solid #cbd5e1", fontSize: "0.9rem" }}
+            />
+          </div>
+        </div>
+
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14, background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 12, padding: "12px 16px" }}>
+          <div style={{ fontSize: "0.84rem", color: "#166534", fontWeight: 600 }}>
+            💳 <strong>Google Ads Payment &amp; Billing Setup:</strong> Add funds (UPI / Card / NetBanking) to your Google Ads account before launching.
+          </div>
+          <a
+            href="https://ads.google.com/aw/billing/summary"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              background: "#16a34a",
+              color: "white",
+              padding: "9px 16px",
+              borderRadius: 8,
+              fontWeight: 800,
+              fontSize: "0.82rem",
+              textDecoration: "none",
+              whiteSpace: "nowrap",
+            }}
+          >
+            💳 Pay to Google Ads ↗
+          </a>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 16 }}>
@@ -490,6 +557,23 @@ export default function StayBuddyGrowthEngine() {
               >
                 🚀 Launch in Google Ads (Copies Keywords) ↗
               </a>
+              <button
+                type="button"
+                disabled={!approved}
+                onClick={copyFullCampaignSetup}
+                style={{
+                  borderRadius: 10,
+                  background: approved ? "#0f172a" : "#94a3b8",
+                  color: "white",
+                  border: "none",
+                  padding: "11px 18px",
+                  fontWeight: 800,
+                  fontSize: "0.88rem",
+                  cursor: approved ? "pointer" : "not-allowed",
+                }}
+              >
+                📋 Copy Full Setup
+              </button>
               <button
                 type="button"
                 disabled={!approved}
