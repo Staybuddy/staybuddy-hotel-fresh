@@ -8,8 +8,13 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const city = typeof body.city === 'string' && body.city.trim() ? body.city.trim() : 'Hyderabad';
     const locality = typeof body.locality === 'string' && body.locality.trim() ? body.locality.trim() : 'All areas';
-    const propertyFocus = typeof body.propertyFocus === 'string' && body.propertyFocus.trim() ? body.propertyFocus.trim() : 'Hotels & Resorts';
+    const campaignType = typeof body.campaignType === 'string' && body.campaignType.trim() ? body.campaignType.trim() : 'Google Search Ads';
+    const propertyFocus = typeof body.propertyFocus === 'string' && body.propertyFocus.trim()
+      ? body.propertyFocus.trim()
+      : (campaignType === 'Resort & Staycation Ads' ? 'Resorts' : 'Hotels & Resorts');
     const dailyBudget = Math.min(50000, Math.max(100, Number(body.dailyBudget) || 500));
+    const durationDays = Math.min(90, Math.max(1, Number(body.durationDays) || 7));
+    const totalBudget = dailyBudget * durationDays;
 
     // Inspect live approved properties in this city from Firestore so ads & URLs use real StayBuddy data
     let cityHotelCount = 0;
@@ -85,12 +90,18 @@ export async function POST(request: NextRequest) {
     const estimatedMonthlyClicks = estimatedDailyClicks * 30;
     const estimatedMonthlyBookings = Math.max(2, Math.round(estimatedMonthlyClicks * 0.045));
 
+    const docRef = db.collection('marketing_campaigns').doc();
     const campaign = {
-      name: `StayBuddy ${city} (${locality}) — ${propertyFocus}`,
+      _id: docRef.id,
+      campaignId: docRef.id,
+      name: `StayBuddy ${city} (${locality}) — ${campaignType}`,
+      campaignType,
       city,
       locality,
       propertyFocus,
       dailyBudget,
+      durationDays,
+      totalBudget,
       cityHotelCount,
       lowestPrice,
       estimatedMonthlyClicks,
@@ -99,13 +110,13 @@ export async function POST(request: NextRequest) {
       negativeKeywords,
       ads,
       status: 'Draft',
+      paymentStatus: 'unpaid',
       createdAt: new Date().toISOString(),
     };
 
     // Save draft in Firestore marketing_campaigns for auditability
     try {
-      const docRef = db.collection('marketing_campaigns').doc();
-      await docRef.set({ _id: docRef.id, ...campaign });
+      await docRef.set(campaign);
     } catch (saveErr) {
       console.warn('Marketing campaign save note:', saveErr);
     }

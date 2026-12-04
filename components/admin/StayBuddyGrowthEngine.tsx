@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 type Keyword = {
   keyword: string;
@@ -11,11 +11,16 @@ type Keyword = {
 };
 
 type Campaign = {
+  _id?: string;
+  campaignId?: string;
   name: string;
+  campaignType?: string;
   city: string;
   locality: string;
   propertyFocus?: string;
   dailyBudget: number;
+  durationDays?: number;
+  totalBudget?: number;
   cityHotelCount?: number;
   lowestPrice?: number;
   estimatedMonthlyClicks?: number;
@@ -28,7 +33,40 @@ type Campaign = {
     finalUrl: string;
   };
   status: string;
+  paymentStatus?: string;
+  createdAt?: string;
 };
+
+const CAMPAIGN_PRESETS = [
+  {
+    id: "Google Search Ads",
+    icon: "🔍",
+    title: "Google Search Ads",
+    desc: "Capture travellers searching for hotels in your target city & locality.",
+    focus: "Hotels & Resorts",
+  },
+  {
+    id: "Google Hotel & Maps Ads",
+    icon: "🗺️",
+    title: "Google Hotel & Maps Ads",
+    desc: "Appear for 'hotels near me', airport & transit hub searches.",
+    focus: "Hotels",
+  },
+  {
+    id: "Resort & Staycation Ads",
+    icon: "🏖️",
+    title: "Resort & Staycation Ads",
+    desc: "Promote weekend getaways, pool villas, and day-pass resorts.",
+    focus: "Resorts",
+  },
+  {
+    id: "Brand & Direct Booking Ads",
+    icon: "⚡",
+    title: "Brand & Direct Booking Ads",
+    desc: "Drive zero-commission direct bookings to StayBuddy.in.",
+    focus: "Hotels & Resorts",
+  },
+];
 
 const TARGET_CITIES = [
   "Hyderabad",
@@ -43,48 +81,77 @@ const TARGET_CITIES = [
   "Pune",
 ];
 
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") return resolve(false);
+    if ((window as any).Razorpay) return resolve(true);
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export default function StayBuddyGrowthEngine() {
+  const [campaignType, setCampaignType] = useState("Google Search Ads");
   const [budget, setBudget] = useState("500");
+  const [durationDays, setDurationDays] = useState(7);
   const [city, setCity] = useState("Hyderabad");
   const [locality, setLocality] = useState("All areas");
   const [propertyFocus, setPropertyFocus] = useState("Hotels & Resorts");
   const [loading, setLoading] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [savedCampaigns, setSavedCampaigns] = useState<Campaign[]>([]);
   const [error, setError] = useState("");
-  const [approved, setApproved] = useState(false);
+  const [paymentSuccessMsg, setPaymentSuccessMsg] = useState("");
   const [copiedNotice, setCopiedNotice] = useState("");
-  const [googleAdsId, setGoogleAdsId] = useState(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("staybuddy_google_ads_id") || "";
-    }
-    return "";
-  });
+
+  async function fetchSavedCampaigns() {
+    try {
+      const res = await fetch("/api/admin/marketing/pay", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setSavedCampaigns(data.campaigns || []);
+      }
+    } catch (_) {}
+  }
+
+  useEffect(() => {
+    fetchSavedCampaigns();
+  }, []);
+
+  const totalBudget = Math.max(100, (Number(budget) || 0) * durationDays);
 
   async function discoverKeywords() {
     setLoading(true);
     setError("");
+    setPaymentSuccessMsg("");
     setCampaign(null);
-    setApproved(false);
 
     try {
       const response = await fetch("/api/admin/marketing/discover", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          campaignType,
           city,
           locality,
           propertyFocus,
           dailyBudget: Number(budget),
+          durationDays,
         }),
       });
 
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.error || "Keyword discovery failed.");
+        throw new Error(result.error || "Campaign setup failed.");
       }
 
       setCampaign(result.campaign);
+      fetchSavedCampaigns();
     } catch (err: any) {
       setError(err.message || "Something went wrong.");
     } finally {
@@ -104,59 +171,102 @@ export default function StayBuddyGrowthEngine() {
     copyText(text, "Copied all keywords!");
   }
 
-  function copyFullCampaignSetup() {
+  async function handlePayViaRazorpay() {
     if (!campaign) return;
-    const lines = [
-      `CAMPAIGN: ${campaign.name}`,
-      `GOOGLE ADS ACCOUNT: ${googleAdsId || "Not set"}`,
-      `TARGET: ${campaign.city} (${campaign.locality})`,
-      `DAILY BUDGET: ₹${campaign.dailyBudget}`,
-      `LANDING PAGE URL: ${campaign.ads.finalUrl}`,
-      "",
-      "KEYWORDS:",
-      ...campaign.keywords.map((k) => `- ${k.keyword} (Est. CPC: ₹${k.lowTopOfPageBidRupees.toFixed(2)} - ₹${k.highTopOfPageBidRupees.toFixed(2)})`),
-      "",
-      "NEGATIVE KEYWORDS:",
-      ...campaign.negativeKeywords.map((n) => `- ${n}`),
-      "",
-      "AD HEADLINES:",
-      ...campaign.ads.headlines.map((h, i) => `${i + 1}. ${h}`),
-      "",
-      "AD DESCRIPTIONS:",
-      ...campaign.ads.descriptions.map((d, i) => `${i + 1}. ${d}`),
-    ].join("\n");
-    copyText(lines, "Copied full campaign setup (Keywords + Ads + URL)!");
+    const cId = campaign._id || campaign.campaignId;
+    if (!cId) return;
+
+    setPaying(true);
+    setError("");
+    try {
+      const loaded = await loadRazorpayScript();
+      if (!loaded) {
+        throw new Error("Could not load Razorpay checkout. Please try Google Ads Billing instead.");
+      }
+
+      const orderRes = await fetch("/api/admin/marketing/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          campaignId: cId,
+          amount: campaign.totalBudget || totalBudget,
+        }),
+      });
+      const orderData = await orderRes.json();
+      if (!orderRes.ok) {
+        throw new Error(orderData.error || "Could not create payment order.");
+      }
+
+      const rzp = new (window as any).Razorpay({
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency || "INR",
+        name: "StayBuddy Growth Engine",
+        description: `${campaign.name} (${durationDays} Days)`,
+        order_id: orderData.orderId,
+        theme: { color: "#f97316" },
+        handler: async (resp: any) => {
+          try {
+            const verifyRes = await fetch("/api/admin/marketing/pay", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "verify",
+                campaignId: cId,
+                razorpay_order_id: resp.razorpay_order_id,
+                razorpay_payment_id: resp.razorpay_payment_id,
+                razorpay_signature: resp.razorpay_signature,
+              }),
+            });
+            const verifyData = await verifyRes.json();
+            if (verifyRes.ok && verifyData.campaign) {
+              setCampaign(verifyData.campaign);
+              setPaymentSuccessMsg(`✅ Payment of ₹${(campaign.totalBudget || totalBudget).toLocaleString("en-IN")} completed! Campaign "${campaign.name}" is now Paid & Active.`);
+              fetchSavedCampaigns();
+            } else {
+              setError(verifyData.error || "Payment verification failed.");
+            }
+          } catch (e: any) {
+            setError(e?.message || "Payment verification failed.");
+          } finally {
+            setPaying(false);
+          }
+        },
+        modal: {
+          ondismiss: () => setPaying(false),
+        },
+      });
+      rzp.open();
+    } catch (err: any) {
+      setError(err?.message || "Failed to initiate payment.");
+      setPaying(false);
+    }
   }
 
-  function downloadCampaign() {
+  async function handlePayViaGoogleAds() {
     if (!campaign) return;
-    const blob = new Blob([JSON.stringify(campaign, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `staybuddy-${campaign.city.toLowerCase().replace(/\s+/g, "-")}-campaign.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function downloadGoogleAdsCsv() {
-    if (!campaign) return;
-    const header = "Campaign,Ad Group,Keyword,Criterion Type,Max CPC (INR),Final URL";
-    const rows = campaign.keywords.map(
-      (k) =>
-        `"${campaign.name}","${campaign.city} ${campaign.locality}","${k.keyword}","Phrase",${k.lowTopOfPageBidRupees.toFixed(2)},"${campaign.ads.finalUrl}"`
-    );
-    const negRows = campaign.negativeKeywords.map(
-      (n) => `"${campaign.name}","${campaign.city} ${campaign.locality}","${n}","Campaign Negative Phrase","",""`
-    );
-    const csv = [header, ...rows, ...negRows].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `staybuddy-${campaign.city.toLowerCase().replace(/\s+/g, "-")}-google-ads.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    const cId = campaign._id || campaign.campaignId;
+    copyKeywords();
+    window.open("https://ads.google.com/aw/billing/summary", "_blank", "noopener,noreferrer");
+    if (cId) {
+      try {
+        const res = await fetch("/api/admin/marketing/pay", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "mark_google_paid",
+            campaignId: cId,
+            paymentMethod: "Google Ads Billing",
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.campaign) {
+          setCampaign(data.campaign);
+          setPaymentSuccessMsg("🌐 Google Ads Billing opened & keywords copied! Complete payment in Google Ads to start serving.");
+          fetchSavedCampaigns();
+        }
+      } catch (_) {}
+    }
   }
 
   const formatRupees = (value: number) => `₹${Number(value || 0).toFixed(2)}`;
@@ -180,19 +290,19 @@ export default function StayBuddyGrowthEngine() {
       >
         <div>
           <p style={{ margin: 0, fontSize: "0.75rem", fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", opacity: 0.9 }}>
-            STAYBUDDY ADMIN · MARKETING INTELLIGENCE
+            STAYBUDDY ADMIN · SMART CAMPAIGN &amp; PAYMENT ENGINE
           </p>
           <h1 style={{ margin: "6px 0 6px", fontSize: "1.9rem", fontWeight: 900 }}>
-            🚀 Growth Engine
+            ⚡ Growth Engine
           </h1>
           <p style={{ margin: 0, fontSize: "0.92rem", color: "#fff7ed" }}>
-            Discover high-intent local Google searches, CPC bids, and AI ad copy to grow StayBuddy bookings.
+            Choose your campaign, auto-generate StayBuddy keywords &amp; ads for your page, and pay directly.
           </p>
         </div>
-        <div style={{ background: "rgba(255,255,255,0.2)", backdropFilter: "blur(6px)", padding: "12px 18px", borderRadius: 14, minWidth: 160 }}>
+        <div style={{ background: "rgba(255,255,255,0.2)", backdropFilter: "blur(6px)", padding: "12px 18px", borderRadius: 14, minWidth: 170 }}>
           <div style={{ fontSize: "0.75rem", opacity: 0.9 }}>Campaign Status</div>
-          <div style={{ fontSize: "1.15rem", fontWeight: 800, marginTop: 2 }}>
-            {campaign ? (approved ? "✅ Approved Draft" : "📝 Draft Ready") : "⚡ Ready to Discover"}
+          <div style={{ fontSize: "1.1rem", fontWeight: 800, marginTop: 2 }}>
+            {campaign ? campaign.status : "Ready to Setup"}
           </div>
         </div>
       </header>
@@ -203,14 +313,52 @@ export default function StayBuddyGrowthEngine() {
         </div>
       )}
 
-      {/* CAMPAIGN SETTINGS */}
+      {paymentSuccessMsg && (
+        <div style={{ background: "#f0fdf4", border: "1.5px solid #86efac", color: "#166534", padding: "14px 16px", borderRadius: 12, fontSize: "0.9rem", fontWeight: 700 }}>
+          {paymentSuccessMsg}
+        </div>
+      )}
+
+      {/* STEP 1: CHOOSE CAMPAIGN & SETUP */}
       <section style={{ background: "white", borderRadius: 16, border: "1px solid #fed7aa", padding: 22, boxShadow: "0 2px 10px rgba(0,0,0,0.03)" }}>
-        <h2 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 800, color: "#0f172a" }}>Campaign Discovery</h2>
+        <h2 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 800, color: "#0f172a" }}>1. Choose Your Campaign &amp; Setup</h2>
         <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "#64748b" }}>
-          Configure the local market, property focus, and daily ad budget you want to plan.
+          Pick a campaign type — StayBuddy will automatically write keywords, ad copy, and landing URLs for our website.
         </p>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14, marginTop: 18 }}>
+        {/* Campaign Type Selector Cards */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12, marginTop: 16 }}>
+          {CAMPAIGN_PRESETS.map((preset) => {
+            const selected = campaignType === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  setCampaignType(preset.id);
+                  setPropertyFocus(preset.focus);
+                }}
+                style={{
+                  textAlign: "left",
+                  padding: "14px 16px",
+                  borderRadius: 12,
+                  border: selected ? "2px solid #f97316" : "1.5px solid #e2e8f0",
+                  background: selected ? "#fff7ed" : "white",
+                  cursor: "pointer",
+                  transition: "all 0.15s ease",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 800, fontSize: "0.92rem", color: selected ? "#c2410c" : "#0f172a" }}>
+                  <span>{preset.icon}</span>
+                  <span>{preset.title}</span>
+                </div>
+                <div style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 6, lineHeight: 1.4 }}>{preset.desc}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14, marginTop: 18 }}>
           <div>
             <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 700, color: "#334155", marginBottom: 6 }}>Target City</label>
             <select
@@ -229,7 +377,7 @@ export default function StayBuddyGrowthEngine() {
             <input
               value={locality}
               onChange={(e) => setLocality(e.target.value)}
-              placeholder="e.g. All areas, Hitech City, Baga"
+              placeholder="e.g. Shamshabad, Hitech City"
               style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: "1px solid #cbd5e1", fontSize: "0.9rem" }}
             />
           </div>
@@ -261,54 +409,30 @@ export default function StayBuddyGrowthEngine() {
           </div>
 
           <div>
-            <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 700, color: "#334155", marginBottom: 6 }}>Google Ads Account ID (Optional)</label>
-            <input
-              type="text"
-              placeholder="e.g. 123-456-7890"
-              value={googleAdsId}
-              onChange={(e) => {
-                setGoogleAdsId(e.target.value);
-                try { localStorage.setItem("staybuddy_google_ads_id", e.target.value); } catch (_) {}
-              }}
-              style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: "1px solid #cbd5e1", fontSize: "0.9rem" }}
-            />
+            <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 700, color: "#334155", marginBottom: 6 }}>Campaign Duration</label>
+            <select
+              value={durationDays}
+              onChange={(e) => setDurationDays(Number(e.target.value))}
+              style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: "1px solid #cbd5e1", fontSize: "0.9rem", background: "white", fontWeight: 700 }}
+            >
+              <option value={7}>7 Days</option>
+              <option value={15}>15 Days</option>
+              <option value={30}>30 Days</option>
+            </select>
           </div>
-        </div>
-
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14, background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 12, padding: "12px 16px" }}>
-          <div style={{ fontSize: "0.84rem", color: "#166534", fontWeight: 600 }}>
-            💳 <strong>Google Ads Payment &amp; Billing Setup:</strong> Add funds (UPI / Card / NetBanking) to your Google Ads account before launching.
-          </div>
-          <a
-            href="https://ads.google.com/aw/billing/summary"
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              background: "#16a34a",
-              color: "white",
-              padding: "9px 16px",
-              borderRadius: 8,
-              fontWeight: 800,
-              fontSize: "0.82rem",
-              textDecoration: "none",
-              whiteSpace: "nowrap",
-            }}
-          >
-            💳 Pay to Google Ads ↗
-          </a>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 16 }}>
           <div style={{ background: "#fff7ed", padding: "14px 16px", borderRadius: 12, border: "1px solid #ffedd5" }}>
-            <div style={{ fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>Daily Budget</div>
+            <div style={{ fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>Daily Ad Spend</div>
             <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "#ea580c", marginTop: 4 }}>
-              ₹{Number(budget || 0).toLocaleString("en-IN")}
+              ₹{Number(budget || 0).toLocaleString("en-IN")}/day
             </div>
           </div>
           <div style={{ background: "#fff7ed", padding: "14px 16px", borderRadius: 12, border: "1px solid #ffedd5" }}>
-            <div style={{ fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>30-Day Planning Budget</div>
+            <div style={{ fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>Total Campaign Budget ({durationDays} Days)</div>
             <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "#ea580c", marginTop: 4 }}>
-              ₹{(Number(budget || 0) * 30).toLocaleString("en-IN")}
+              ₹{totalBudget.toLocaleString("en-IN")}
             </div>
           </div>
         </div>
@@ -330,7 +454,7 @@ export default function StayBuddyGrowthEngine() {
             boxShadow: "0 4px 14px rgba(234, 88, 12, 0.25)",
           }}
         >
-          {loading ? "⏳ Discovering Google Keywords..." : `⚡ Discover ${city} Keywords`}
+          {loading ? "⏳ Setting up campaign & keywords..." : `⚡ Setup ${city} Campaign & Write Keywords`}
         </button>
 
         {error && (
@@ -340,27 +464,112 @@ export default function StayBuddyGrowthEngine() {
         )}
       </section>
 
-      {/* KEYWORD RESULTS */}
+      {/* STEP 2: DIRECT PAYMENT + GENERATED SETUP */}
       {campaign && (
         <>
-          <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14 }}>
-            {[
-              ["Keywords Discovered", campaign.keywords.length],
-              ["Negative Keywords", campaign.negativeKeywords.length],
-              ["Est. Monthly Clicks", (campaign.estimatedMonthlyClicks || 0).toLocaleString("en-IN")],
-              ["Est. Monthly Bookings", `~${campaign.estimatedMonthlyBookings || 0}`],
-            ].map(([label, value]) => (
-              <div key={String(label)} style={{ background: "white", borderRadius: 14, border: "1px solid #e2e8f0", padding: 18 }}>
-                <div style={{ fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>{label}</div>
-                <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "#ea580c", marginTop: 6 }}>{value}</div>
+          {/* DIRECT PAYMENT & ACTIVATION CARD */}
+          <section style={{ background: "linear-gradient(135deg, #ffffff 0%, #fff7ed 100%)", borderRadius: 16, border: "2px solid #f97316", padding: 22, boxShadow: "0 8px 24px rgba(249, 115, 22, 0.12)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 900, color: "#0f172a" }}>2. Campaign Setup Ready — Pay &amp; Launch</h2>
+                <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "#64748b" }}>
+                  Your keywords, negative keywords, and StayBuddy landing page are ready. Choose how you want to pay:
+                </p>
               </div>
-            ))}
+              <span style={{ background: campaign.paymentStatus === "paid" || campaign.paymentStatus === "paid_google" ? "#dcfce7" : "#ffedd5", color: campaign.paymentStatus === "paid" || campaign.paymentStatus === "paid_google" ? "#166534" : "#c2410c", padding: "5px 12px", borderRadius: 999, fontSize: "0.78rem", fontWeight: 800 }}>
+                {campaign.status}
+              </span>
+            </div>
+
+            <div style={{ background: "white", borderRadius: 12, border: "1px solid #fed7aa", padding: 16, marginTop: 14, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, fontSize: "0.86rem" }}>
+              <div>
+                <div style={{ color: "#64748b", fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase" }}>Campaign</div>
+                <div style={{ fontWeight: 800, color: "#0f172a", marginTop: 2 }}>{campaign.name}</div>
+              </div>
+              <div>
+                <div style={{ color: "#64748b", fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase" }}>Landing Page</div>
+                <div style={{ fontWeight: 700, color: "#2563eb", marginTop: 2, wordBreak: "break-all" }}>{campaign.ads.finalUrl}</div>
+              </div>
+              <div>
+                <div style={{ color: "#64748b", fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase" }}>Est. Monthly Reach</div>
+                <div style={{ fontWeight: 800, color: "#0f172a", marginTop: 2 }}>{(campaign.estimatedMonthlyClicks || 0).toLocaleString("en-IN")} clicks (~{campaign.estimatedMonthlyBookings || 0} bookings)</div>
+              </div>
+              <div>
+                <div style={{ color: "#64748b", fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase" }}>Payable Ad Budget</div>
+                <div style={{ fontWeight: 900, color: "#ea580c", fontSize: "1.2rem", marginTop: 2 }}>₹{(campaign.totalBudget || totalBudget).toLocaleString("en-IN")}</div>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 18 }}>
+              <button
+                type="button"
+                disabled={paying || campaign.paymentStatus === "paid"}
+                onClick={handlePayViaRazorpay}
+                style={{
+                  borderRadius: 10,
+                  background: campaign.paymentStatus === "paid" ? "#16a34a" : "linear-gradient(135deg, #16a34a, #15803d)",
+                  color: "white",
+                  border: "none",
+                  padding: "13px 22px",
+                  fontWeight: 800,
+                  fontSize: "0.92rem",
+                  cursor: paying ? "wait" : "pointer",
+                  boxShadow: "0 4px 14px rgba(22, 163, 74, 0.25)",
+                }}
+              >
+                {campaign.paymentStatus === "paid"
+                  ? "✅ Paid via Razorpay"
+                  : paying
+                  ? "⏳ Opening Payment..."
+                  : `💳 Pay ₹${(campaign.totalBudget || totalBudget).toLocaleString("en-IN")} Now (UPI / Card / NetBanking)`}
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePayViaGoogleAds}
+                style={{
+                  borderRadius: 10,
+                  background: "#2563eb",
+                  color: "white",
+                  border: "none",
+                  padding: "13px 22px",
+                  fontWeight: 800,
+                  fontSize: "0.92rem",
+                  cursor: "pointer",
+                }}
+              >
+                🌐 Pay on Google Ads Billing ↗
+              </button>
+
+              <a
+                href="https://ads.google.com/aw/campaigns/new"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => copyKeywords()}
+                style={{
+                  borderRadius: 10,
+                  background: "white",
+                  color: "#0f172a",
+                  border: "1.5px solid #cbd5e1",
+                  padding: "12px 18px",
+                  fontWeight: 700,
+                  fontSize: "0.88rem",
+                  textDecoration: "none",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                🚀 Open Google Ads Campaign (Copies Keywords) ↗
+              </a>
+            </div>
           </section>
 
+          {/* GENERATED KEYWORDS */}
           <section style={{ background: "white", borderRadius: 16, border: "1px solid #e2e8f0", overflow: "hidden" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, padding: "18px 20px", borderBottom: "1px solid #e2e8f0" }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 800 }}>Google Keyword Intelligence</h2>
+                <h2 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 800 }}>Auto-Generated Keywords ({campaign.keywords.length})</h2>
                 <p style={{ margin: "2px 0 0", fontSize: "0.82rem", color: "#64748b" }}>
                   {campaign.city} · {campaign.locality} · {campaign.cityHotelCount || 0} live verified properties on StayBuddy
                 </p>
@@ -413,22 +622,17 @@ export default function StayBuddyGrowthEngine() {
             </div>
           </section>
 
-          {/* AD SUGGESTIONS */}
+          {/* LIVE AD PREVIEW */}
           <section style={{ background: "white", borderRadius: 16, border: "1px solid #e2e8f0", padding: 22 }}>
-            <h2 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 800 }}>AI Advertisement Suggestions &amp; Live Google Ad Preview</h2>
-            <p style={{ margin: "4px 0 0", fontSize: "0.82rem", color: "#64748b" }}>
-              Review these draft headlines and descriptions pointing to your live StayBuddy landing page.
-            </p>
-
-            <div style={{ marginTop: 16, borderRadius: 12, background: "#f8fafc", padding: 18, border: "1px solid #e2e8f0" }}>
+            <h2 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 800 }}>Live Google Search Ad Preview &amp; Negative Keywords</h2>
+            <div style={{ marginTop: 14, borderRadius: 12, background: "#f8fafc", padding: 18, border: "1px solid #e2e8f0" }}>
               <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#475569", marginBottom: 4 }}>Sponsored · staybuddy.in</div>
               <div style={{ fontSize: "0.8rem", color: "#1d4ed8", fontWeight: 600 }}>{campaign.ads.finalUrl}</div>
               <div style={{ fontSize: "1.2rem", color: "#1d4ed8", fontWeight: 800, marginTop: 4 }}>{campaign.ads.headlines[0]}</div>
               <p style={{ fontSize: "0.88rem", color: "#475569", margin: "6px 0 0", lineHeight: 1.5 }}>{campaign.ads.descriptions[0]}</p>
             </div>
 
-            <div style={{ fontWeight: 800, fontSize: "0.9rem", marginTop: 18, marginBottom: 8 }}>Suggested Headlines</div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 8, marginTop: 14 }}>
               {campaign.ads.headlines.map((headline, index) => (
                 <div
                   key={index}
@@ -441,198 +645,35 @@ export default function StayBuddyGrowthEngine() {
               ))}
             </div>
 
-            <div style={{ fontWeight: 800, fontSize: "0.9rem", marginTop: 18, marginBottom: 8 }}>Suggested Descriptions</div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {campaign.ads.descriptions.map((description, index) => (
-                <div
-                  key={index}
-                  onClick={() => copyText(description, "Description copied!")}
-                  title="Click to copy"
-                  style={{ border: "1px solid #e2e8f0", padding: "10px 12px", borderRadius: 8, fontSize: "0.85rem", color: "#334155", cursor: "pointer" }}
-                >
-                  {description}
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* NEGATIVE KEYWORDS */}
-          <section style={{ background: "white", borderRadius: 16, border: "1px solid #e2e8f0", padding: 22 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-              <div>
-                <h2 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 800 }}>Negative Keyword Suggestions</h2>
-                <p style={{ margin: "4px 0 0", fontSize: "0.82rem", color: "#64748b" }}>Exclude irrelevant searches to save ad budget.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => copyText(campaign.negativeKeywords.join("\n"), "Negative keywords copied!")}
-                style={{ padding: "7px 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#f8fafc", fontWeight: 700, fontSize: "0.8rem", cursor: "pointer" }}
-              >
-                Copy Negative Keywords
-              </button>
-            </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
               {campaign.negativeKeywords.map((word) => (
-                <span key={word} style={{ borderRadius: 999, background: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", padding: "5px 12px", fontSize: "0.82rem", fontWeight: 600 }}>
+                <span key={word} style={{ borderRadius: 999, background: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", padding: "4px 10px", fontSize: "0.78rem", fontWeight: 600 }}>
                   − {word}
                 </span>
               ))}
             </div>
           </section>
-
-          {/* APPROVAL */}
-          <section style={{ background: "white", borderRadius: 16, border: "2px solid #fdba74", padding: 22 }}>
-            <h2 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 800 }}>Campaign Approval &amp; Export</h2>
-            <p style={{ margin: "4px 0 0", fontSize: "0.82rem", color: "#64748b" }}>Review and export your approved campaign draft.</p>
-
-            <div style={{ background: "#fff7ed", borderRadius: 12, padding: 16, marginTop: 14, fontSize: "0.88rem", lineHeight: 1.6 }}>
-              <div style={{ fontWeight: 800, color: "#0f172a" }}>{campaign.name}</div>
-              <div>{campaign.city} · {campaign.locality}</div>
-              <div>Daily Budget: ₹{campaign.dailyBudget.toLocaleString("en-IN")} · 30-Day Budget: ₹{(campaign.dailyBudget * 30).toLocaleString("en-IN")} · Est. Monthly Clicks: {(campaign.estimatedMonthlyClicks || 0).toLocaleString("en-IN")}</div>
-            </div>
-
-            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 16, fontSize: "0.86rem", cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={approved}
-                onChange={(e) => setApproved(e.target.checked)}
-                style={{ marginTop: 3, accentColor: "#f97316" }}
-              />
-              <span>I have reviewed the proposed keywords, advertisements, landing page URL, targeting, and budget.</span>
-            </label>
-
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
-              <a
-                href={approved ? "https://ads.google.com/aw/billing/summary" : undefined}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => {
-                  if (!approved) {
-                    e.preventDefault();
-                    alert("Please tick the review checkbox above first.");
-                  }
-                }}
-                style={{
-                  borderRadius: 10,
-                  background: approved ? "linear-gradient(135deg, #16a34a, #15803d)" : "#86efac",
-                  color: "white",
-                  padding: "11px 20px",
-                  fontWeight: 800,
-                  fontSize: "0.88rem",
-                  textDecoration: "none",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  cursor: approved ? "pointer" : "not-allowed",
-                  boxShadow: approved ? "0 4px 12px rgba(22, 163, 74, 0.25)" : "none",
-                }}
-              >
-                💳 Pay to Google Ads (Billing) ↗
-              </a>
-              <a
-                href={approved ? "https://ads.google.com/aw/campaigns/new" : undefined}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => {
-                  if (!approved) {
-                    e.preventDefault();
-                    alert("Please tick the review checkbox above first.");
-                  } else {
-                    copyKeywords();
-                  }
-                }}
-                style={{
-                  borderRadius: 10,
-                  background: approved ? "#2563eb" : "#93c5fd",
-                  color: "white",
-                  padding: "11px 20px",
-                  fontWeight: 800,
-                  fontSize: "0.88rem",
-                  textDecoration: "none",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  cursor: approved ? "pointer" : "not-allowed",
-                }}
-              >
-                🚀 Launch in Google Ads (Copies Keywords) ↗
-              </a>
-              <button
-                type="button"
-                disabled={!approved}
-                onClick={copyFullCampaignSetup}
-                style={{
-                  borderRadius: 10,
-                  background: approved ? "#0f172a" : "#94a3b8",
-                  color: "white",
-                  border: "none",
-                  padding: "11px 18px",
-                  fontWeight: 800,
-                  fontSize: "0.88rem",
-                  cursor: approved ? "pointer" : "not-allowed",
-                }}
-              >
-                📋 Copy Full Setup
-              </button>
-              <button
-                type="button"
-                disabled={!approved}
-                onClick={downloadGoogleAdsCsv}
-                style={{
-                  borderRadius: 10,
-                  background: approved ? "#f97316" : "#fdba74",
-                  color: "white",
-                  border: "none",
-                  padding: "11px 18px",
-                  fontWeight: 800,
-                  fontSize: "0.88rem",
-                  cursor: approved ? "pointer" : "not-allowed",
-                }}
-              >
-                ⬇ Export Google Ads CSV
-              </button>
-              <button
-                type="button"
-                disabled={!approved}
-                onClick={downloadCampaign}
-                style={{
-                  borderRadius: 10,
-                  background: "white",
-                  color: "#0f172a",
-                  border: "1px solid #cbd5e1",
-                  padding: "11px 16px",
-                  fontWeight: 700,
-                  fontSize: "0.88rem",
-                  cursor: approved ? "pointer" : "not-allowed",
-                }}
-              >
-                ⬇ JSON Draft
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCampaign(null);
-                  setApproved(false);
-                }}
-                style={{
-                  borderRadius: 10,
-                  background: "white",
-                  color: "#64748b",
-                  border: "1px solid #e2e8f0",
-                  padding: "11px 16px",
-                  fontWeight: 700,
-                  fontSize: "0.88rem",
-                  cursor: "pointer",
-                }}
-              >
-                Discard Draft
-              </button>
-            </div>
-            <p style={{ margin: "12px 0 0", fontSize: "0.78rem", color: "#64748b" }}>
-              Tip: Click <strong>💳 Pay to Google Ads (Billing)</strong> to add funds via UPI, NetBanking, or Card in your Google Ads account, then click <strong>🚀 Launch in Google Ads</strong> or import the CSV into Google Ads Editor.
-            </p>
-          </section>
         </>
+      )}
+
+      {/* RECENT / PAID CAMPAIGNS */}
+      {savedCampaigns.length > 0 && (
+        <section style={{ background: "white", borderRadius: 16, border: "1px solid #e2e8f0", padding: 20 }}>
+          <h2 style={{ margin: "0 0 12px", fontSize: "1.05rem", fontWeight: 800 }}>Recent &amp; Paid Campaigns</h2>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {savedCampaigns.slice(0, 6).map((sc, idx) => (
+              <div key={sc._id || idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, padding: "10px 14px", borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "0.85rem" }}>
+                <div>
+                  <span style={{ fontWeight: 800, color: "#0f172a" }}>{sc.name}</span>
+                  <span style={{ color: "#64748b", marginLeft: 8 }}>₹{(sc.totalBudget || sc.dailyBudget || 0).toLocaleString("en-IN")}</span>
+                </div>
+                <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: "0.74rem", fontWeight: 800, background: sc.paymentStatus === "paid" || sc.paymentStatus === "paid_google" ? "#dcfce7" : "#ffedd5", color: sc.paymentStatus === "paid" || sc.paymentStatus === "paid_google" ? "#166534" : "#c2410c" }}>
+                  {sc.status || "Draft"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );
