@@ -34,6 +34,11 @@ type Campaign = {
     headlines: string[];
     descriptions: string[];
     finalUrl: string;
+    callExtension?: {
+      enabled: boolean;
+      phone: string;
+      label?: string;
+    };
   };
   status: string;
   paymentStatus?: string;
@@ -122,6 +127,8 @@ export default function StayBuddyGrowthEngine() {
   const [radiusKm, setRadiusKm] = useState(5);
   const [hyperLocalAnchor, setHyperLocalAnchor] = useState("✈️ Near Airport");
   const [audienceIntent, setAudienceIntent] = useState("Walk-in / Same-Day Check-In");
+  const [enableCallExtension, setEnableCallExtension] = useState(true);
+  const [callPhone, setCallPhone] = useState("+91 9989099436");
   const [loading, setLoading] = useState(false);
   const [paying, setPaying] = useState(false);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
@@ -168,6 +175,8 @@ export default function StayBuddyGrowthEngine() {
           radiusKm,
           hyperLocalAnchor: campaignType === "Hyper-Local Marketing" ? hyperLocalAnchor : "",
           audienceIntent: campaignType === "Hyper-Local Marketing" ? audienceIntent : "",
+          enableCallExtension,
+          callPhone,
         }),
       });
 
@@ -449,6 +458,31 @@ export default function StayBuddyGrowthEngine() {
           </div>
         </div>
 
+        {/* GOOGLE ADS CALL EXTENSION (DIRECT CALL & HOTEL AVAILABILITY ENQUIRY) */}
+        <div style={{ marginTop: 16, padding: 14, borderRadius: 12, background: "#eff6ff", border: "1px solid #bfdbfe", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, alignItems: "center" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontSize: "0.85rem", fontWeight: 700, color: "#1e3a8a" }}>
+            <input
+              type="checkbox"
+              checked={enableCallExtension}
+              onChange={(e) => setEnableCallExtension(e.target.checked)}
+              style={{ width: 17, height: 17, accentColor: "#2563eb" }}
+            />
+            <span>📞 Include Google Ads Call Button (Direct Availability Enquiry)</span>
+          </label>
+          {enableCallExtension && (
+            <div>
+              <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: "#1e40af", marginBottom: 4 }}>Enquiry Phone Number</label>
+              <input
+                type="tel"
+                value={callPhone}
+                onChange={(e) => setCallPhone(e.target.value)}
+                placeholder="+91 9989099436"
+                style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #93c5fd", fontSize: "0.88rem", fontWeight: 700, background: "white" }}
+              />
+            </div>
+          )}
+        </div>
+
         {/* HYPER-LOCAL TARGETING OPTIONS */}
         <div style={{ marginTop: 16, padding: 16, borderRadius: 12, background: campaignType === "Hyper-Local Marketing" ? "#f0fdfa" : "#f8fafc", border: campaignType === "Hyper-Local Marketing" ? "1.5px solid #5eead4" : "1px solid #e2e8f0" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
@@ -634,6 +668,18 @@ export default function StayBuddyGrowthEngine() {
               <div style={{ fontSize: "0.78rem", color: "#1d4ed8", fontWeight: 600 }}>{campaign.ads.finalUrl}</div>
               <div style={{ fontSize: "1.12rem", color: "#1d4ed8", fontWeight: 800, marginTop: 3 }}>{campaign.ads.headlines[0]}</div>
               <p style={{ fontSize: "0.85rem", color: "#475569", margin: "4px 0 0", lineHeight: 1.45 }}>{campaign.ads.descriptions[0]}</p>
+              {campaign.ads.callExtension?.enabled && (
+                <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px dashed #e2e8f0", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                  <a
+                    href={`tel:${campaign.ads.callExtension.phone.replace(/\s+/g, "")}`}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", padding: "6px 12px", borderRadius: 8, fontSize: "0.84rem", fontWeight: 800, textDecoration: "none" }}
+                  >
+                    <span>📞 Call {campaign.ads.callExtension.phone}</span>
+                    <span style={{ fontWeight: 600, color: "#475569" }}>· Check Hotel Availability</span>
+                  </a>
+                  <span style={{ fontSize: "0.74rem", color: "#64748b", fontWeight: 600 }}>Google Call Asset Enabled</span>
+                </div>
+              )}
             </div>
 
             <label style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 16, padding: "12px 14px", borderRadius: 10, background: checkedGoogleSetup ? "#f0fdf4" : "#fff7ed", border: checkedGoogleSetup ? "1.5px solid #86efac" : "1.5px solid #fdba74", cursor: "pointer", fontSize: "0.88rem", fontWeight: 700, color: checkedGoogleSetup ? "#166534" : "#9a3412" }}>
@@ -802,6 +848,16 @@ export default function StayBuddyGrowthEngine() {
               <div style={{ fontSize: "0.8rem", color: "#1d4ed8", fontWeight: 600 }}>{campaign.ads.finalUrl}</div>
               <div style={{ fontSize: "1.2rem", color: "#1d4ed8", fontWeight: 800, marginTop: 4 }}>{campaign.ads.headlines[0]}</div>
               <p style={{ fontSize: "0.88rem", color: "#475569", margin: "6px 0 0", lineHeight: 1.5 }}>{campaign.ads.descriptions[0]}</p>
+              {campaign.ads.callExtension?.enabled && (
+                <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px dashed #cbd5e1" }}>
+                  <a
+                    href={`tel:${campaign.ads.callExtension.phone.replace(/\s+/g, "")}`}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", padding: "6px 12px", borderRadius: 8, fontSize: "0.84rem", fontWeight: 800, textDecoration: "none" }}
+                  >
+                    📞 Call {campaign.ads.callExtension.phone} · Check Available Hotels
+                  </a>
+                </div>
+              )}
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 8, marginTop: 14 }}>

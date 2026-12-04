@@ -18,6 +18,8 @@ export async function POST(request: NextRequest) {
     const radiusKm = Number(body.radiusKm) || 5;
     const hyperLocalAnchor = typeof body.hyperLocalAnchor === 'string' ? body.hyperLocalAnchor.trim() : '';
     const audienceIntent = typeof body.audienceIntent === 'string' ? body.audienceIntent.trim() : '';
+    const enableCallExtension = body.enableCallExtension !== false;
+    const callPhone = typeof body.callPhone === 'string' && body.callPhone.trim() ? body.callPhone.trim() : '+91 9989099436';
 
     // Inspect live approved properties in this city from Firestore so ads & URLs use real StayBuddy data
     let cityHotelCount = 0;
@@ -84,6 +86,11 @@ export async function POST(request: NextRequest) {
 
     const ads = {
       finalUrl,
+      callExtension: {
+        enabled: enableCallExtension,
+        phone: callPhone,
+        label: 'Call for Instant Hotel Availability',
+      },
       headlines: [
         `Book ${city} ${propertyFocus} — From ₹${lowestPrice}/Night`,
         `StayBuddy ${city} | ${countLabel} & Instant Booking`,
