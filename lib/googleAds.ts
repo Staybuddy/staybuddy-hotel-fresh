@@ -345,7 +345,9 @@ export async function fetchGoogleAdsMetrics(): Promise<{
 
     const data = await res.json();
     if (!res.ok) {
-      throw new Error(data.error?.message || 'Failed to fetch Google Ads metrics');
+      const detailMsg = data.error?.details?.[0]?.errors?.[0]?.message || '';
+      const errorCode = JSON.stringify(data.error?.details?.[0]?.errors?.[0]?.errorCode || '');
+      throw new Error(detailMsg ? `${detailMsg} (${errorCode})` : (data.error?.message || 'Failed to fetch Google Ads metrics'));
     }
 
     const rows = Array.isArray(data.results) ? data.results : [];
