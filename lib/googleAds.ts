@@ -1,3 +1,5 @@
+import { db } from '@/lib/firebaseAdmin';
+
 export type GoogleAdsPublishInput = {
   name: string;
   dailyBudgetRupees: number;
@@ -17,6 +19,59 @@ export type GoogleAdsPublishResult = {
   error?: string;
 };
 
+export type GoogleAdsCreds = {
+  developerToken: string;
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  customerId: string;
+  loginCustomerId?: string;
+};
+
+export async function getGoogleAdsCreds(): Promise<GoogleAdsCreds | null> {
+  if (
+    process.env.GOOGLE_ADS_DEVELOPER_TOKEN &&
+    process.env.GOOGLE_ADS_CLIENT_ID &&
+    process.env.GOOGLE_ADS_CLIENT_SECRET &&
+    process.env.GOOGLE_ADS_REFRESH_TOKEN &&
+    process.env.GOOGLE_ADS_CUSTOMER_ID
+  ) {
+    return {
+      developerToken: process.env.GOOGLE_ADS_DEVELOPER_TOKEN.trim(),
+      clientId: process.env.GOOGLE_ADS_CLIENT_ID.trim(),
+      clientSecret: process.env.GOOGLE_ADS_CLIENT_SECRET.trim(),
+      refreshToken: process.env.GOOGLE_ADS_REFRESH_TOKEN.trim(),
+      customerId: process.env.GOOGLE_ADS_CUSTOMER_ID.replace(/-/g, '').trim(),
+      loginCustomerId: (process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID || '').replace(/-/g, '').trim(),
+    };
+  }
+
+  try {
+    const snap = await db.collection('admin_settings').doc('google_ads').get();
+    if (snap.exists) {
+      const d = snap.data() || {};
+      if (d.developerToken && d.clientId && d.clientSecret && d.refreshToken && d.customerId) {
+        return {
+          developerToken: String(d.developerToken).trim(),
+          clientId: String(d.clientId).trim(),
+          clientSecret: String(d.clientSecret).trim(),
+          refreshToken: String(d.refreshToken).trim(),
+          customerId: String(d.customerId).replace(/-/g, '').trim(),
+          loginCustomerId: String(d.loginCustomerId || '').replace(/-/g, '').trim(),
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('Error reading Google Ads settings from Firestore:', err);
+  }
+  return null;
+}
+
+export async function isGoogleAdsConfiguredAsync(): Promise<boolean> {
+  const creds = await getGoogleAdsCreds();
+  return Boolean(creds);
+}
+
 export function isGoogleAdsConfigured(): boolean {
   return Boolean(
     process.env.GOOGLE_ADS_DEVELOPER_TOKEN &&
@@ -27,14 +82,14 @@ export function isGoogleAdsConfigured(): boolean {
   );
 }
 
-async function getGoogleAdsAccessToken(): Promise<string> {
+async function getGoogleAdsAccessToken(creds: GoogleAdsCreds): Promise<string> {
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
-      client_id: process.env.GOOGLE_ADS_CLIENT_ID || '',
-      client_secret: process.env.GOOGLE_ADS_CLIENT_SECRET || '',
-      refresh_token: process.env.GOOGLE_ADS_REFRESH_TOKEN || '',
+      client_id: creds.clientId,
+      client_secret: creds.clientSecret,
+      refresh_token: creds.refreshToken,
       grant_type: 'refresh_token',
     }),
   });
@@ -46,20 +101,21 @@ async function getGoogleAdsAccessToken(): Promise<string> {
 }
 
 export async function publishCampaignToGoogleAds(input: GoogleAdsPublishInput): Promise<GoogleAdsPublishResult> {
-  if (!isGoogleAdsConfigured()) {
+  const creds = await getGoogleAdsCreds();
+  if (!creds) {
     return {
       published: false,
       configured: false,
-      error: 'Google Ads API keys are not configured in environment variables.',
+      error: 'Google Ads API keys are not configured yet.',
     };
   }
 
-  const customerId = String(process.env.GOOGLE_ADS_CUSTOMER_ID || '').replace(/-/g, '').trim();
-  const developerToken = String(process.env.GOOGLE_ADS_DEVELOPER_TOKEN || '').trim();
-  const loginCustomerId = String(process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID || '').replace(/-/g, '').trim();
+  const customerId = creds.customerId;
+  const developerToken = creds.developerToken;
+  const loginCustomerId = creds.loginCustomerId || '';
 
   try {
-    const accessToken = await getGoogleAdsAccessToken();
+    const accessToken = await getGoogleAdsAccessToken(creds);
     const headers: Record<string, string> = {
       Authorization: `Bearer ${accessToken}`,
       'developer-token': developerToken,

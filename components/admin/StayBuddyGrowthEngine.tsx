@@ -138,6 +138,43 @@ export default function StayBuddyGrowthEngine() {
   const [copiedNotice, setCopiedNotice] = useState("");
   const [checkedGoogleSetup, setCheckedGoogleSetup] = useState(false);
   const [googleAdsConfigured, setGoogleAdsConfigured] = useState(false);
+  const [showGoogleConfig, setShowGoogleConfig] = useState(false);
+  const [savingGoogleConfig, setSavingGoogleConfig] = useState(false);
+  const [gAdsForm, setGAdsForm] = useState({
+    customerId: "",
+    developerToken: "",
+    clientId: "",
+    clientSecret: "",
+    refreshToken: "",
+    loginCustomerId: "",
+  });
+
+  async function saveGoogleAdsConfig(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingGoogleConfig(true);
+    setError("");
+    try {
+      const res = await fetch("/api/admin/marketing/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save_google_ads_config",
+          ...gAdsForm,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to save Google Ads credentials");
+      }
+      setGoogleAdsConfigured(true);
+      setShowGoogleConfig(false);
+      setPaymentSuccessMsg("✅ Google Ads account connected! Paid campaigns will now auto-create inside ads.google.com.");
+    } catch (err: any) {
+      setError(err?.message || "Failed to save Google Ads credentials.");
+    } finally {
+      setSavingGoogleConfig(false);
+    }
+  }
 
   async function fetchSavedCampaigns() {
     try {
@@ -346,11 +383,62 @@ export default function StayBuddyGrowthEngine() {
           <div style={{ fontSize: "1rem", fontWeight: 800, marginTop: 2 }}>
             {googleAdsConfigured ? "✅ Connected (API Live)" : "⚙️ Needs Google Ads API Keys"}
           </div>
-          <div style={{ fontSize: "0.75rem", opacity: 0.9, marginTop: 2 }}>
-            {campaign ? campaign.status : "Ready to Setup"}
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowGoogleConfig((v) => !v)}
+            style={{ marginTop: 8, background: "white", color: "#ea580c", border: "none", borderRadius: 8, padding: "5px 10px", fontSize: "0.75rem", fontWeight: 800, cursor: "pointer" }}
+          >
+            {showGoogleConfig ? "Hide Settings" : googleAdsConfigured ? "Update Google Ads Keys" : "⚙️ Connect Google Ads Now"}
+          </button>
         </div>
       </header>
+
+      {showGoogleConfig && (
+        <form onSubmit={saveGoogleAdsConfig} style={{ background: "white", borderRadius: 16, border: "2px solid #93c5fd", padding: 20, boxShadow: "0 6px 20px rgba(37, 99, 235, 0.08)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 800, color: "#0f172a" }}>⚙️ Connect Your Real Google Ads Account</h2>
+              <p style={{ margin: "2px 0 0", fontSize: "0.82rem", color: "#64748b" }}>
+                Paste your Google Ads API credentials once — no Vercel redeploy needed.
+              </p>
+            </div>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+            <div>
+              <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, marginBottom: 4 }}>Google Ads Customer ID *</label>
+              <input required placeholder="e.g. 123-456-7890" value={gAdsForm.customerId} onChange={(e) => setGAdsForm((p) => ({ ...p, customerId: e.target.value }))} style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: "0.86rem" }} />
+            </div>
+            <div>
+              <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, marginBottom: 4 }}>Developer Token *</label>
+              <input required placeholder="From Google Ads API Center" value={gAdsForm.developerToken} onChange={(e) => setGAdsForm((p) => ({ ...p, developerToken: e.target.value }))} style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: "0.86rem" }} />
+            </div>
+            <div>
+              <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, marginBottom: 4 }}>OAuth Client ID *</label>
+              <input required placeholder="From Google Cloud Console" value={gAdsForm.clientId} onChange={(e) => setGAdsForm((p) => ({ ...p, clientId: e.target.value }))} style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: "0.86rem" }} />
+            </div>
+            <div>
+              <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, marginBottom: 4 }}>OAuth Client Secret *</label>
+              <input required type="password" placeholder="From Google Cloud Console" value={gAdsForm.clientSecret} onChange={(e) => setGAdsForm((p) => ({ ...p, clientSecret: e.target.value }))} style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: "0.86rem" }} />
+            </div>
+            <div>
+              <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, marginBottom: 4 }}>OAuth Refresh Token *</label>
+              <input required type="password" placeholder="adwords scope refresh token" value={gAdsForm.refreshToken} onChange={(e) => setGAdsForm((p) => ({ ...p, refreshToken: e.target.value }))} style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: "0.86rem" }} />
+            </div>
+            <div>
+              <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, marginBottom: 4 }}>Manager (MCC) ID (Optional)</label>
+              <input placeholder="Optional 10-digit MCC ID" value={gAdsForm.loginCustomerId} onChange={(e) => setGAdsForm((p) => ({ ...p, loginCustomerId: e.target.value }))} style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: "0.86rem" }} />
+            </div>
+          </div>
+          <div style={{ marginTop: 14, display: "flex", gap: 10 }}>
+            <button type="submit" disabled={savingGoogleConfig} style={{ background: "#2563eb", color: "white", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 800, fontSize: "0.85rem", cursor: "pointer" }}>
+              {savingGoogleConfig ? "Saving..." : "Save & Connect Google Ads"}
+            </button>
+            <button type="button" onClick={() => setShowGoogleConfig(false)} style={{ background: "white", color: "#475569", border: "1px solid #cbd5e1", borderRadius: 8, padding: "10px 16px", fontWeight: 700, fontSize: "0.85rem", cursor: "pointer" }}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
 
       {copiedNotice && (
         <div style={{ background: "#ecfdf5", border: "1px solid #a7f3d0", color: "#065f46", padding: "10px 14px", borderRadius: 10, fontSize: "0.85rem", fontWeight: 700 }}>

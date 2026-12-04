@@ -2,18 +2,21 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getRazorpayClient } from '@/lib/razorpay';
 import { db } from '@/lib/firebaseAdmin';
-import { isGoogleAdsConfigured, publishCampaignToGoogleAds } from '@/lib/googleAds';
+import { isGoogleAdsConfiguredAsync, publishCampaignToGoogleAds } from '@/lib/googleAds';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const snap = await db.collection('marketing_campaigns').orderBy('createdAt', 'desc').limit(20).get();
+    const [snap, googleAdsConfigured] = await Promise.all([
+      db.collection('marketing_campaigns').orderBy('createdAt', 'desc').limit(20).get(),
+      isGoogleAdsConfiguredAsync(),
+    ]);
     const campaigns = snap.docs.map((d) => ({ _id: d.id, ...d.data() }));
-    return NextResponse.json({ campaigns, googleAdsConfigured: isGoogleAdsConfigured() });
+    return NextResponse.json({ campaigns, googleAdsConfigured });
   } catch (error: any) {
     console.error('Marketing campaigns GET error:', error);
-    return NextResponse.json({ campaigns: [], googleAdsConfigured: isGoogleAdsConfigured() });
+    return NextResponse.json({ campaigns: [], googleAdsConfigured: await isGoogleAdsConfiguredAsync() });
   }
 }
 
@@ -21,6 +24,31 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { action, campaignId, amount, razorpay_order_id, razorpay_payment_id, razorpay_signature, paymentMethod } = body;
+
+    if (action === 'save_google_ads_config') {
+      const developerToken = String(body.developerToken || '').trim();
+      const clientId = String(body.clientId || '').trim();
+      const clientSecret = String(body.clientSecret || '').trim();
+      const refreshToken = String(body.refreshToken || '').trim();
+      const customerId = String(body.customerId || '').replace(/-/g, '').trim();
+      const loginCustomerId = String(body.loginCustomerId || '').replace(/-/g, '').trim();
+
+      if (!developerToken || !clientId || !clientSecret || !refreshToken || !customerId) {
+        return NextResponse.json({ error: 'All 5 required Google Ads API fields must be filled.' }, { status: 400 });
+      }
+
+      await db.collection('admin_settings').doc('google_ads').set({
+        developerToken,
+        clientId,
+        clientSecret,
+        refreshToken,
+        customerId,
+        loginCustomerId: loginCustomerId || null,
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
+
+      return NextResponse.json({ success: true, googleAdsConfigured: true });
+    }
 
     if (!campaignId) {
       return NextResponse.json({ error: 'campaignId is required' }, { status: 400 });
