@@ -22,6 +22,8 @@ const NAV_ITEMS = [
 ];
 
 const PROPERTY_AMENITY_LIST = ['Free WiFi', 'Pool', 'Spa', 'Gym', 'Restaurant', 'Parking', 'Bar', 'Pet Friendly', 'Laundry', '24-hour Front Desk', 'Elevator', 'Business Center'];
+const RESORT_AMENITY_LIST = ['Swimming Pool', 'Private Beach / Waterfront', 'Spa & Wellness', 'Bonfire / Campfire', 'Kids Play Area', 'Indoor & Outdoor Games', 'Rain Dance', 'Nature Trails', 'Bar / Lounge', 'Banquet / Lawn', 'Water Sports', 'Yoga & Meditation'];
+const RESORT_STAY_TYPES = ['Pool Villa', 'Garden Cottage', 'Luxury Tent', 'Beachfront Suite', 'Family Bungalow', 'Deluxe Resort Room'];
 const ROOM_AMENITY_LIST = ['AC', 'Free WiFi', 'Room Service', 'Mini Bar', 'TV', 'Balcony', 'Bathtub', 'Coffee Maker', 'Safe'];
 
 export default function PartnerDashboard() {
@@ -298,6 +300,7 @@ export default function PartnerDashboard() {
     category: 'standard', starRating: '3', checkInTime: '14:00', checkOutTime: '11:00',
     totalPropertyRooms: '', staybuddyAllocation: '', totalFloors: '',
     contactName: '', contactDesignation: '', contactPhone: '', contactEmail: '',
+    resortTheme: 'Beachfront Resort', resortAcreage: '', dayOutingAvailable: false,
     transitHubs: null as any,
     amenities: [] as string[], roomAmenities: [] as string[], extraAmenities: '', policies: '', images: [] as string[],
     rooms: [
@@ -673,7 +676,7 @@ export default function PartnerDashboard() {
       }
 
       setAddSuccess('🎉 Property submitted for approval! Our team will review it within 24 hours.');
-      setHotelForm({ name: '', description: '', location: '', city: '', area: '', country: 'India', address: '', lat: '', lng: '', propertyType: 'Hotel', category: 'standard', starRating: '3', checkInTime: '14:00', checkOutTime: '11:00', totalPropertyRooms: '', staybuddyAllocation: '', totalFloors: '', contactName: '', contactDesignation: '', contactPhone: '', contactEmail: '', amenities: [], roomAmenities: [], extraAmenities: '', policies: '', images: [], rooms: [] });
+      setHotelForm({ name: '', description: '', location: '', city: '', area: '', country: 'India', address: '', lat: '', lng: '', propertyType: 'Hotel', category: 'standard', starRating: '3', checkInTime: '14:00', checkOutTime: '11:00', totalPropertyRooms: '', staybuddyAllocation: '', totalFloors: '', contactName: '', contactDesignation: '', contactPhone: '', contactEmail: '', resortTheme: 'Beachfront Resort', resortAcreage: '', dayOutingAvailable: false, transitHubs: null as any, amenities: [], roomAmenities: [], extraAmenities: '', policies: '', images: [], rooms: [] });
       setFormStep(1);
       fetchData();
       setTimeout(() => setActiveTab('hotels'), 2500);
@@ -2147,9 +2150,64 @@ export default function PartnerDashboard() {
                         </div>
                       </div>
                       <div className="form-group">
-                        <label className="form-label" style={{ textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Hotel / Property Name <span className="required">*</span></label>
-                        <input className="form-input" type="text" placeholder={`e.g. Taj Falaknuma Palace`} value={hotelForm.name} onChange={e => setHotelForm(p => ({ ...p, name: e.target.value }))} required />
+                        <label className="form-label" style={{ textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                          {hotelForm.propertyType === 'Resort' ? 'Resort / Retreat Name' : 'Hotel / Property Name'} <span className="required">*</span>
+                        </label>
+                        <input
+                          className="form-input"
+                          type="text"
+                          placeholder={hotelForm.propertyType === 'Resort' ? 'e.g. Taj Exotica Resort & Spa' : 'e.g. Taj Falaknuma Palace'}
+                          value={hotelForm.name}
+                          onChange={e => setHotelForm(p => ({ ...p, name: e.target.value }))}
+                          required
+                        />
                       </div>
+                      {hotelForm.propertyType === 'Resort' && (
+                        <div style={{ background: 'linear-gradient(135deg, #f0fdfa 0%, #fff7ed 100%)', border: '1.5px solid #99f6e4', borderRadius: 'var(--radius-md)', padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+                          <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f766e', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            🌴 Resort Experience &amp; Grounds
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--space-3)' }}>
+                            <div className="form-group" style={{ marginBottom: 0 }}>
+                              <label className="form-label" style={{ fontSize: '0.75rem', fontWeight: 700, color: '#115e59' }}>Resort Theme</label>
+                              <select
+                                className="form-input form-select"
+                                value={hotelForm.resortTheme}
+                                onChange={e => setHotelForm(p => ({ ...p, resortTheme: e.target.value }))}
+                              >
+                                <option value="Beachfront Resort">🏖️ Beachfront Resort</option>
+                                <option value="Hill Station Retreat">⛰️ Hill Station Retreat</option>
+                                <option value="Jungle & Wildlife">🌿 Jungle &amp; Wildlife</option>
+                                <option value="Pool & Spa Resort">💆 Pool &amp; Spa Resort</option>
+                                <option value="Backwater / Lakefront">🚤 Backwater / Lakefront</option>
+                                <option value="Heritage / Palace Resort">🏰 Heritage / Palace Resort</option>
+                              </select>
+                            </div>
+                            <div className="form-group" style={{ marginBottom: 0 }}>
+                              <label className="form-label" style={{ fontSize: '0.75rem', fontWeight: 700, color: '#115e59' }}>Grounds / Acreage</label>
+                              <input
+                                className="form-input"
+                                type="text"
+                                placeholder="e.g. 12 Acres Lush Gardens"
+                                value={hotelForm.resortAcreage}
+                                onChange={e => setHotelForm(p => ({ ...p, resortAcreage: e.target.value }))}
+                              />
+                            </div>
+                            <div className="form-group" style={{ marginBottom: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                              <label className="form-label" style={{ fontSize: '0.75rem', fontWeight: 700, color: '#115e59' }}>Day Outing / Day Pass</label>
+                              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', padding: '9px 12px', background: 'white', borderRadius: 'var(--radius-md)', border: '1px solid #cbd5e1', fontSize: '0.85rem', fontWeight: 600 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={hotelForm.dayOutingAvailable}
+                                  onChange={e => setHotelForm(p => ({ ...p, dayOutingAvailable: e.target.checked }))}
+                                  style={{ accentColor: '#0f766e' }}
+                                />
+                                <span>Day Pass Available</span>
+                              </label>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                       <div className="form-group">
                         <label className="form-label" style={{ textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Star Category</label>
                         <select className="form-input form-select" value={hotelForm.starRating} onChange={e => {
@@ -2173,8 +2231,10 @@ export default function PartnerDashboard() {
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-4)' }}>
                         <div className="form-group">
-                          <label className="form-label" style={{ textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Total Rooms</label>
-                          <input className="form-input" type="number" min="1" placeholder="120" value={hotelForm.totalPropertyRooms} onChange={e => {
+                          <label className="form-label" style={{ textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                            {hotelForm.propertyType === 'Resort' ? 'Total Villas / Cottages / Rooms' : 'Total Rooms'}
+                          </label>
+                          <input className="form-input" type="number" min="1" placeholder={hotelForm.propertyType === 'Resort' ? '40' : '120'} value={hotelForm.totalPropertyRooms} onChange={e => {
                             const val = e.target.value;
                             setHotelForm(p => ({ ...p, totalPropertyRooms: val, staybuddyAllocation: val }));
                           }} />
@@ -2184,8 +2244,10 @@ export default function PartnerDashboard() {
                           <input className="form-input" type="number" min="1" placeholder="20" value={hotelForm.staybuddyAllocation || ''} onChange={e => setHotelForm(p => ({ ...p, staybuddyAllocation: e.target.value }))} />
                         </div>
                         <div className="form-group">
-                          <label className="form-label" style={{ textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Total Floors</label>
-                          <input className="form-input" type="number" min="1" placeholder="8" value={hotelForm.totalFloors} onChange={e => setHotelForm(p => ({ ...p, totalFloors: e.target.value }))} />
+                          <label className="form-label" style={{ textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                            {hotelForm.propertyType === 'Resort' ? 'Blocks / Zones' : 'Total Floors'}
+                          </label>
+                          <input className="form-input" type="number" min="1" placeholder={hotelForm.propertyType === 'Resort' ? '2' : '8'} value={hotelForm.totalFloors} onChange={e => setHotelForm(p => ({ ...p, totalFloors: e.target.value }))} />
                         </div>
                       </div>
                       <div className="form-group">
@@ -2212,7 +2274,7 @@ export default function PartnerDashboard() {
                             {isGeneratingAi ? '⏳ Generating...' : '✨ Auto-Generate with AI'}
                           </button>
                         </div>
-                        <textarea className="form-input form-textarea" rows={4} placeholder="Describe your property, its unique features, and what guests can expect..." value={hotelForm.description} onChange={e => setHotelForm(p => ({ ...p, description: e.target.value }))} required />
+                        <textarea className="form-input form-textarea" rows={4} placeholder={hotelForm.propertyType === 'Resort' ? 'Describe your resort, scenic views, pool/spa facilities, outdoor activities, and guest experience...' : 'Describe your property, its unique features, and what guests can expect...'} value={hotelForm.description} onChange={e => setHotelForm(p => ({ ...p, description: e.target.value }))} required />
 
                         {/* Dedicated 2x2 Transit Distances Card (Shown below Description) */}
                         {aiTransitBadges && (
@@ -2651,9 +2713,14 @@ export default function PartnerDashboard() {
                     <div className="card fade-in">
                       <div className="card-header"><h3 style={{ fontSize: '1rem' }}>🛎️ Amenities</h3></div>
                       <div className="card-body">
-                        <h4 style={{ fontSize: '0.9rem', marginBottom: 'var(--space-3)', color: 'var(--text-secondary)' }}>Hotel / Property Amenities</h4>
+                        <h4 style={{ fontSize: '0.9rem', marginBottom: 'var(--space-3)', color: 'var(--text-secondary)' }}>
+                          {hotelForm.propertyType === 'Resort' ? '🏖️ Resort & Leisure Amenities' : 'Hotel / Property Amenities'}
+                        </h4>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10, marginBottom: 'var(--space-5)' }}>
-                          {PROPERTY_AMENITY_LIST.map(a => (
+                          {(hotelForm.propertyType === 'Resort'
+                            ? Array.from(new Set([...RESORT_AMENITY_LIST, ...PROPERTY_AMENITY_LIST]))
+                            : PROPERTY_AMENITY_LIST
+                          ).map(a => (
                             <label key={a} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', padding: '8px 12px', borderRadius: 'var(--radius-md)', border: `2px solid ${hotelForm.amenities.includes(a) ? 'var(--brand-500)' : 'var(--border)'}`, background: hotelForm.amenities.includes(a) ? 'var(--brand-50)' : 'transparent', transition: 'all var(--transition-fast)', fontSize: '0.875rem' }}>
                               <input type="checkbox" checked={hotelForm.amenities.includes(a)} onChange={() => toggleAmenity(a)} style={{ accentColor: 'var(--brand-500)' }} />
                               {a}
@@ -2696,7 +2763,9 @@ export default function PartnerDashboard() {
                     {hotelForm.rooms.map((room, index) => (
                       <div key={room.id} className="card" style={{ border: '1px solid var(--brand-200)', boxShadow: 'var(--shadow-md)' }}>
                         <div className="card-header" style={{ background: 'var(--brand-50)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <h3 style={{ fontSize: '1.1rem', margin: 0, color: 'var(--brand-700)' }}>🛏️ Room Type {index + 1}</h3>
+                          <h3 style={{ fontSize: '1.1rem', margin: 0, color: 'var(--brand-700)' }}>
+                            {hotelForm.propertyType === 'Resort' ? `🏡 Villa / Cottage / Suite Type ${index + 1}` : `🛏️ Room Type ${index + 1}`}
+                          </h3>
                           {hotelForm.rooms.length > 1 && (
                             <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setHotelForm(p => ({ ...p, rooms: p.rooms.filter(r => r.id !== room.id) }))}>Remove Room</button>
                           )}
@@ -2705,12 +2774,41 @@ export default function PartnerDashboard() {
                           
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-4)' }}>
                             <div className="form-group">
-                              <label className="form-label">Room Category <span className="required">*</span></label>
-                              <input className="form-input" type="text" placeholder="e.g. Standard Room, Deluxe Sea View" value={room.type} onChange={e => {
+                              <label className="form-label">
+                                {hotelForm.propertyType === 'Resort' ? 'Villa / Cottage / Stay Category' : 'Room Category'} <span className="required">*</span>
+                              </label>
+                              <input className="form-input" type="text" placeholder={hotelForm.propertyType === 'Resort' ? 'e.g. Pool Villa, Garden Cottage, Luxury Tent' : 'e.g. Standard Room, Deluxe Sea View'} value={room.type} onChange={e => {
                                 const newRooms = [...hotelForm.rooms];
                                 newRooms[index].type = e.target.value;
                                 setHotelForm({ ...hotelForm, rooms: newRooms });
                               }} required />
+                              {hotelForm.propertyType === 'Resort' && (
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                                  {RESORT_STAY_TYPES.map((rt) => (
+                                    <button
+                                      key={rt}
+                                      type="button"
+                                      onClick={() => {
+                                        const newRooms = [...hotelForm.rooms];
+                                        newRooms[index].type = rt;
+                                        setHotelForm({ ...hotelForm, rooms: newRooms });
+                                      }}
+                                      style={{
+                                        padding: '3px 9px',
+                                        borderRadius: 999,
+                                        border: room.type === rt ? '1px solid #0f766e' : '1px solid #cbd5e1',
+                                        background: room.type === rt ? '#ccfbf1' : '#f8fafc',
+                                        color: room.type === rt ? '#115e59' : '#475569',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      {rt}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                             <div className="form-group">
                               <label className="form-label">Total Rooms <span className="required">*</span></label>

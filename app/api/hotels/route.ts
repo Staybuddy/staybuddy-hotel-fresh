@@ -457,7 +457,7 @@ import { authOptions } from '@/lib/auth';
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { partnerId, name, description, location, city, area, country, address, images, amenities, extraAmenities, propertyType, category, starRating, checkInTime, checkOutTime, policies, lat, lng, rooms, totalPropertyRooms, staybuddyAllocation, totalFloors, contactName, contactDesignation, contactPhone, contactEmail, transitHubs } = body;
+    const { partnerId, name, description, location, city, area, country, address, images, amenities, extraAmenities, propertyType, category, starRating, checkInTime, checkOutTime, policies, lat, lng, rooms, totalPropertyRooms, staybuddyAllocation, totalFloors, contactName, contactDesignation, contactPhone, contactEmail, transitHubs, resortTheme, resortAcreage, dayOutingAvailable } = body;
 
     let sessionUser: any = null;
     try {
@@ -601,6 +601,9 @@ export async function POST(request: NextRequest) {
       amenities, 
       extraAmenities, 
       propertyType: propertyType || 'Hotel', 
+      resortTheme: propertyType === 'Resort' ? (resortTheme || 'Beachfront Resort') : undefined,
+      resortAcreage: propertyType === 'Resort' && resortAcreage ? resortAcreage : undefined,
+      dayOutingAvailable: propertyType === 'Resort' ? Boolean(dayOutingAvailable) : undefined,
       category, 
       starRating, 
       checkInTime, 
