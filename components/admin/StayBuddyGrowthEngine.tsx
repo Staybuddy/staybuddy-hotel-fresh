@@ -140,6 +140,8 @@ export default function StayBuddyGrowthEngine() {
   const [googleAdsConfigured, setGoogleAdsConfigured] = useState(false);
   const [showGoogleConfig, setShowGoogleConfig] = useState(false);
   const [savingGoogleConfig, setSavingGoogleConfig] = useState(false);
+  const [liveGoogleCampaigns, setLiveGoogleCampaigns] = useState<any[]>([]);
+  const [loadingLiveMetrics, setLoadingLiveMetrics] = useState(false);
   const [gAdsForm, setGAdsForm] = useState({
     customerId: "",
     developerToken: "",
@@ -148,6 +150,56 @@ export default function StayBuddyGrowthEngine() {
     refreshToken: "",
     loginCustomerId: "",
   });
+
+  async function saveAndAuthorizeWithGoogle() {
+    if (!gAdsForm.customerId.trim() || !gAdsForm.developerToken.trim() || !gAdsForm.clientId.trim() || !gAdsForm.clientSecret.trim()) {
+      setError("Please fill Customer ID, Developer Token, OAuth Client ID, and OAuth Client Secret first.");
+      return;
+    }
+    setSavingGoogleConfig(true);
+    setError("");
+    try {
+      const res = await fetch("/api/admin/marketing/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save_google_ads_partial",
+          ...gAdsForm,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to save credentials");
+      }
+      window.location.href = "/api/admin/marketing/oauth";
+    } catch (err: any) {
+      setError(err?.message || "Failed to start Google authorization.");
+      setSavingGoogleConfig(false);
+    }
+  }
+
+  async function toggleLiveGoogleCampaign(resourceName: string, currentStatus: string) {
+    const newStatus = currentStatus === "ENABLED" ? "PAUSED" : "ENABLED";
+    try {
+      const res = await fetch("/api/admin/marketing/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggle_google_campaign",
+          resourceName,
+          status: newStatus,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Failed to update campaign status");
+        return;
+      }
+      fetchSavedCampaigns(true);
+    } catch (e) {
+      console.error(e);
+    }
+  }
 
   async function saveGoogleAdsConfig(e: React.FormEvent) {
     e.preventDefault();
@@ -176,19 +228,35 @@ export default function StayBuddyGrowthEngine() {
     }
   }
 
-  async function fetchSavedCampaigns() {
+  async function fetchSavedCampaigns(withMetrics = false) {
+    if (withMetrics) setLoadingLiveMetrics(true);
     try {
-      const res = await fetch("/api/admin/marketing/pay", { cache: "no-store" });
+      const res = await fetch(`/api/admin/marketing/pay${withMetrics ? "?metrics=1" : ""}`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setSavedCampaigns(data.campaigns || []);
         setGoogleAdsConfigured(Boolean(data.googleAdsConfigured));
+        if (data.liveMetrics?.campaigns) {
+          setLiveGoogleCampaigns(data.liveMetrics.campaigns);
+        }
       }
-    } catch (_) {}
+    } catch (_) {} finally {
+      if (withMetrics) setLoadingLiveMetrics(false);
+    }
   }
 
   useEffect(() => {
-    fetchSavedCampaigns();
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("google_connected") === "1") {
+        setPaymentSuccessMsg("✅ Google Ads account connected via 1-Click OAuth! Your campaigns now sync and track live.");
+      }
+      const gErr = params.get("google_error");
+      if (gErr) {
+        setError(`Google Ads authorization error: ${gErr}`);
+      }
+    }
+    fetchSavedCampaigns(true);
   }, []);
 
   const totalBudget = Math.max(100, (Number(budget) || 0) * durationDays);
@@ -421,17 +489,31 @@ export default function StayBuddyGrowthEngine() {
               <input required type="password" placeholder="From Google Cloud Console" value={gAdsForm.clientSecret} onChange={(e) => setGAdsForm((p) => ({ ...p, clientSecret: e.target.value }))} style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: "0.86rem" }} />
             </div>
             <div>
-              <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, marginBottom: 4 }}>OAuth Refresh Token *</label>
-              <input required type="password" placeholder="adwords scope refresh token" value={gAdsForm.refreshToken} onChange={(e) => setGAdsForm((p) => ({ ...p, refreshToken: e.target.value }))} style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: "0.86rem" }} />
+              <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, marginBottom: 4 }}>OAuth Refresh Token (Auto-filled by 1-Click below)</label>
+              <input type="password" placeholder="Optional if using 1-Click Sign in with Google" value={gAdsForm.refreshToken} onChange={(e) => setGAdsForm((p) => ({ ...p, refreshToken: e.target.value }))} style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: "0.86rem" }} />
             </div>
             <div>
               <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, marginBottom: 4 }}>Manager (MCC) ID (Optional)</label>
               <input placeholder="Optional 10-digit MCC ID" value={gAdsForm.loginCustomerId} onChange={(e) => setGAdsForm((p) => ({ ...p, loginCustomerId: e.target.value }))} style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: "0.86rem" }} />
             </div>
           </div>
-          <div style={{ marginTop: 14, display: "flex", gap: 10 }}>
+          <div style={{ marginTop: 12, padding: "8px 12px", borderRadius: 8, background: "#eff6ff", border: "1px solid #bfdbfe", fontSize: "0.76rem", color: "#1e40af" }}>
+            Authorized Redirect URI for Google Cloud Console:{" "}
+            <strong style={{ userSelect: "all" }}>
+              {typeof window !== "undefined" ? `${window.location.origin}/api/admin/marketing/oauth` : "https://staybuddy.in/api/admin/marketing/oauth"}
+            </strong>
+          </div>
+          <div style={{ marginTop: 14, display: "flex", flexWrap: "wrap", gap: 10 }}>
+            <button
+              type="button"
+              disabled={savingGoogleConfig}
+              onClick={saveAndAuthorizeWithGoogle}
+              style={{ background: "linear-gradient(135deg, #16a34a, #15803d)", color: "white", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 800, fontSize: "0.85rem", cursor: "pointer" }}
+            >
+              {savingGoogleConfig ? "Redirecting..." : "🔐 Save & Authorize with Google (1-Click)"}
+            </button>
             <button type="submit" disabled={savingGoogleConfig} style={{ background: "#2563eb", color: "white", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 800, fontSize: "0.85rem", cursor: "pointer" }}>
-              {savingGoogleConfig ? "Saving..." : "Save & Connect Google Ads"}
+              {savingGoogleConfig ? "Saving..." : "Save All 5 Keys Manually"}
             </button>
             <button type="button" onClick={() => setShowGoogleConfig(false)} style={{ background: "white", color: "#475569", border: "1px solid #cbd5e1", borderRadius: 8, padding: "10px 16px", fontWeight: 700, fontSize: "0.85rem", cursor: "pointer" }}>
               Cancel
@@ -981,6 +1063,70 @@ export default function StayBuddyGrowthEngine() {
             </div>
           </section>
         </>
+      )}
+
+      {/* LIVE GOOGLE ADS TRACKER & CONTROLS */}
+      {googleAdsConfigured && (
+        <section style={{ background: "white", borderRadius: 16, border: "1.5px solid #86efac", padding: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: "1.08rem", fontWeight: 800, color: "#0f172a" }}>📊 Live Google Ads Tracker &amp; Controls</h2>
+              <p style={{ margin: "2px 0 0", fontSize: "0.82rem", color: "#64748b" }}>Track real Impressions, Clicks, Spend, and Pause/Enable campaigns directly.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => fetchSavedCampaigns(true)}
+              disabled={loadingLiveMetrics}
+              style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#f8fafc", fontWeight: 700, fontSize: "0.8rem", cursor: "pointer" }}
+            >
+              {loadingLiveMetrics ? "Refreshing..." : "↻ Refresh Live Stats"}
+            </button>
+          </div>
+          {liveGoogleCampaigns.length === 0 ? (
+            <div style={{ padding: 16, background: "#f8fafc", borderRadius: 10, fontSize: "0.85rem", color: "#64748b" }}>
+              Connected! No active campaigns returned yet — publish your first campaign above or click Refresh Live Stats.
+            </div>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem", textAlign: "left" }}>
+                <thead style={{ background: "#f0fdf4", color: "#166534" }}>
+                  <tr>
+                    <th style={{ padding: "10px 12px" }}>Campaign</th>
+                    <th style={{ padding: "10px 12px" }}>Status</th>
+                    <th style={{ padding: "10px 12px" }}>Impressions</th>
+                    <th style={{ padding: "10px 12px" }}>Clicks</th>
+                    <th style={{ padding: "10px 12px" }}>Spend</th>
+                    <th style={{ padding: "10px 12px" }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {liveGoogleCampaigns.map((gc: any) => (
+                    <tr key={gc.id} style={{ borderTop: "1px solid #f1f5f9" }}>
+                      <td style={{ padding: "10px 12px", fontWeight: 700 }}>{gc.name}</td>
+                      <td style={{ padding: "10px 12px" }}>
+                        <span style={{ padding: "2px 8px", borderRadius: 999, fontSize: "0.72rem", fontWeight: 800, background: gc.status === "ENABLED" ? "#dcfce7" : "#fef3c7", color: gc.status === "ENABLED" ? "#166534" : "#92400e" }}>
+                          {gc.status}
+                        </span>
+                      </td>
+                      <td style={{ padding: "10px 12px" }}>{gc.impressions.toLocaleString("en-IN")}</td>
+                      <td style={{ padding: "10px 12px" }}>{gc.clicks.toLocaleString("en-IN")}</td>
+                      <td style={{ padding: "10px 12px", fontWeight: 700 }}>₹{gc.costRupees.toLocaleString("en-IN")}</td>
+                      <td style={{ padding: "10px 12px" }}>
+                        <button
+                          type="button"
+                          onClick={() => toggleLiveGoogleCampaign(gc.resourceName, gc.status)}
+                          style={{ padding: "5px 10px", borderRadius: 6, border: "1px solid #cbd5e1", background: "white", fontWeight: 700, fontSize: "0.76rem", cursor: "pointer" }}
+                        >
+                          {gc.status === "ENABLED" ? "⏸ Pause" : "▶ Enable"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
 
       {/* RECENT / PAID CAMPAIGNS */}

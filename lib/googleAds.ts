@@ -285,3 +285,129 @@ export async function publishCampaignToGoogleAds(input: GoogleAdsPublishInput): 
     };
   }
 }
+
+export type GoogleAdsCampaignMetric = {
+  id: string;
+  resourceName: string;
+  name: string;
+  status: string;
+  impressions: number;
+  clicks: number;
+  costRupees: number;
+  conversions: number;
+};
+
+export async function fetchGoogleAdsMetrics(): Promise<{
+  connected: boolean;
+  campaigns: GoogleAdsCampaignMetric[];
+  error?: string;
+}> {
+  const creds = await getGoogleAdsCreds();
+  if (!creds) {
+    return { connected: false, campaigns: [] };
+  }
+
+  try {
+    const accessToken = await getGoogleAdsAccessToken(creds);
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${accessToken}`,
+      'developer-token': creds.developerToken,
+      'Content-Type': 'application/json',
+    };
+    if (creds.loginCustomerId) {
+      headers['login-customer-id'] = creds.loginCustomerId;
+    }
+
+    const res = await fetch(
+      `https://googleads.googleapis.com/v17/customers/${creds.customerId}/googleAds:search`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          query: `
+            SELECT
+              campaign.id,
+              campaign.resource_name,
+              campaign.name,
+              campaign.status,
+              metrics.impressions,
+              metrics.clicks,
+              metrics.cost_micros,
+              metrics.conversions
+            FROM campaign
+            WHERE campaign.status != 'REMOVED'
+            ORDER BY metrics.impressions DESC
+            LIMIT 25
+          `,
+        }),
+      }
+    );
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error?.message || 'Failed to fetch Google Ads metrics');
+    }
+
+    const rows = Array.isArray(data.results) ? data.results : [];
+    const campaigns: GoogleAdsCampaignMetric[] = rows.map((row: any) => ({
+      id: String(row.campaign?.id || ''),
+      resourceName: String(row.campaign?.resourceName || ''),
+      name: String(row.campaign?.name || 'Campaign'),
+      status: String(row.campaign?.status || 'UNKNOWN'),
+      impressions: Number(row.metrics?.impressions || 0),
+      clicks: Number(row.metrics?.clicks || 0),
+      costRupees: Math.round((Number(row.metrics?.costMicros || 0) / 1_000_000) * 100) / 100,
+      conversions: Number(row.metrics?.conversions || 0),
+    }));
+
+    return { connected: true, campaigns };
+  } catch (err: any) {
+    return { connected: true, campaigns: [], error: err?.message || 'Failed to load metrics' };
+  }
+}
+
+export async function toggleGoogleAdsCampaignStatus(
+  resourceName: string,
+  newStatus: 'ENABLED' | 'PAUSED'
+): Promise<{ ok: boolean; error?: string }> {
+  const creds = await getGoogleAdsCreds();
+  if (!creds) return { ok: false, error: 'Google Ads not connected' };
+
+  try {
+    const accessToken = await getGoogleAdsAccessToken(creds);
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${accessToken}`,
+      'developer-token': creds.developerToken,
+      'Content-Type': 'application/json',
+    };
+    if (creds.loginCustomerId) {
+      headers['login-customer-id'] = creds.loginCustomerId;
+    }
+
+    const res = await fetch(
+      `https://googleads.googleapis.com/v17/customers/${creds.customerId}/campaigns:mutate`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          operations: [
+            {
+              update: {
+                resourceName,
+                status: newStatus,
+              },
+              updateMask: 'status',
+            },
+          ],
+        }),
+      }
+    );
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error?.message || 'Failed to update campaign status');
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Failed to update campaign' };
+  }
+}

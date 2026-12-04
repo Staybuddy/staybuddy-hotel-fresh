@@ -2,18 +2,25 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getRazorpayClient } from '@/lib/razorpay';
 import { db } from '@/lib/firebaseAdmin';
-import { isGoogleAdsConfiguredAsync, publishCampaignToGoogleAds } from '@/lib/googleAds';
+import {
+  fetchGoogleAdsMetrics,
+  isGoogleAdsConfiguredAsync,
+  publishCampaignToGoogleAds,
+  toggleGoogleAdsCampaignStatus,
+} from '@/lib/googleAds';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const includeMetrics = request.nextUrl.searchParams.get('metrics') === '1';
     const [snap, googleAdsConfigured] = await Promise.all([
       db.collection('marketing_campaigns').orderBy('createdAt', 'desc').limit(20).get(),
       isGoogleAdsConfiguredAsync(),
     ]);
     const campaigns = snap.docs.map((d) => ({ _id: d.id, ...d.data() }));
-    return NextResponse.json({ campaigns, googleAdsConfigured });
+    const liveMetrics = includeMetrics && googleAdsConfigured ? await fetchGoogleAdsMetrics() : null;
+    return NextResponse.json({ campaigns, googleAdsConfigured, liveMetrics });
   } catch (error: any) {
     console.error('Marketing campaigns GET error:', error);
     return NextResponse.json({ campaigns: [], googleAdsConfigured: await isGoogleAdsConfiguredAsync() });
@@ -25,7 +32,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { action, campaignId, amount, razorpay_order_id, razorpay_payment_id, razorpay_signature, paymentMethod } = body;
 
-    if (action === 'save_google_ads_config') {
+    if (action === 'save_google_ads_config' || action === 'save_google_ads_partial') {
       const developerToken = String(body.developerToken || '').trim();
       const clientId = String(body.clientId || '').trim();
       const clientSecret = String(body.clientSecret || '').trim();
@@ -33,21 +40,41 @@ export async function POST(request: NextRequest) {
       const customerId = String(body.customerId || '').replace(/-/g, '').trim();
       const loginCustomerId = String(body.loginCustomerId || '').replace(/-/g, '').trim();
 
-      if (!developerToken || !clientId || !clientSecret || !refreshToken || !customerId) {
-        return NextResponse.json({ error: 'All 5 required Google Ads API fields must be filled.' }, { status: 400 });
+      if (!developerToken || !clientId || !clientSecret || !customerId) {
+        return NextResponse.json({ error: 'Customer ID, Developer Token, Client ID, and Client Secret are required.' }, { status: 400 });
+      }
+      if (action === 'save_google_ads_config' && !refreshToken) {
+        return NextResponse.json({ error: 'Refresh Token is required (or use 1-Click Sign in with Google).' }, { status: 400 });
       }
 
-      await db.collection('admin_settings').doc('google_ads').set({
+      const payload: Record<string, any> = {
         developerToken,
         clientId,
         clientSecret,
-        refreshToken,
         customerId,
         loginCustomerId: loginCustomerId || null,
         updatedAt: new Date().toISOString(),
-      }, { merge: true });
+      };
+      if (refreshToken) {
+        payload.refreshToken = refreshToken;
+      }
 
-      return NextResponse.json({ success: true, googleAdsConfigured: true });
+      await db.collection('admin_settings').doc('google_ads').set(payload, { merge: true });
+
+      return NextResponse.json({ success: true, googleAdsConfigured: await isGoogleAdsConfiguredAsync() });
+    }
+
+    if (action === 'toggle_google_campaign') {
+      const resourceName = String(body.resourceName || '').trim();
+      const newStatus = body.status === 'PAUSED' ? 'PAUSED' : 'ENABLED';
+      if (!resourceName) {
+        return NextResponse.json({ error: 'resourceName is required' }, { status: 400 });
+      }
+      const res = await toggleGoogleAdsCampaignStatus(resourceName, newStatus);
+      if (!res.ok) {
+        return NextResponse.json({ error: res.error || 'Failed to update campaign status' }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, status: newStatus });
     }
 
     if (!campaignId) {
