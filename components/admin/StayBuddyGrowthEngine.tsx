@@ -668,16 +668,17 @@ export default function StayBuddyGrowthEngine() {
               <div style={{ fontSize: "0.78rem", color: "#1d4ed8", fontWeight: 600 }}>{campaign.ads.finalUrl}</div>
               <div style={{ fontSize: "1.12rem", color: "#1d4ed8", fontWeight: 800, marginTop: 3 }}>{campaign.ads.headlines[0]}</div>
               <p style={{ fontSize: "0.85rem", color: "#475569", margin: "4px 0 0", lineHeight: 1.45 }}>{campaign.ads.descriptions[0]}</p>
-              {campaign.ads.callExtension?.enabled && (
+              {(campaign.ads.callExtension?.enabled ?? enableCallExtension) && (
                 <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px dashed #e2e8f0", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
                   <a
-                    href={`tel:${campaign.ads.callExtension.phone.replace(/\s+/g, "")}`}
-                    style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", padding: "6px 12px", borderRadius: 8, fontSize: "0.84rem", fontWeight: 800, textDecoration: "none" }}
+                    href={`tel:${(campaign.ads.callExtension?.phone || callPhone).replace(/\s+/g, "")}`}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#f0fdf4", color: "#15803d", border: "1.5px solid #86efac", padding: "7px 14px", borderRadius: 8, fontSize: "0.85rem", fontWeight: 800, textDecoration: "none" }}
                   >
-                    <span>📞 Call {campaign.ads.callExtension.phone}</span>
-                    <span style={{ fontWeight: 600, color: "#475569" }}>· Check Hotel Availability</span>
+                    <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, borderRadius: "50%", background: "#16a34a", color: "white", fontSize: "0.75rem" }}>📞</span>
+                    <span>Call {campaign.ads.callExtension?.phone || callPhone}</span>
+                    <span style={{ fontWeight: 600, color: "#475569" }}>· Check Available Hotels</span>
                   </a>
-                  <span style={{ fontSize: "0.74rem", color: "#64748b", fontWeight: 600 }}>Google Call Asset Enabled</span>
+                  <span style={{ fontSize: "0.74rem", color: "#16a34a", fontWeight: 700 }}>✓ Google Call Extension Active</span>
                 </div>
               )}
             </div>
@@ -848,13 +849,14 @@ export default function StayBuddyGrowthEngine() {
               <div style={{ fontSize: "0.8rem", color: "#1d4ed8", fontWeight: 600 }}>{campaign.ads.finalUrl}</div>
               <div style={{ fontSize: "1.2rem", color: "#1d4ed8", fontWeight: 800, marginTop: 4 }}>{campaign.ads.headlines[0]}</div>
               <p style={{ fontSize: "0.88rem", color: "#475569", margin: "6px 0 0", lineHeight: 1.5 }}>{campaign.ads.descriptions[0]}</p>
-              {campaign.ads.callExtension?.enabled && (
-                <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px dashed #cbd5e1" }}>
+              {(campaign.ads.callExtension?.enabled ?? enableCallExtension) && (
+                <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px dashed #cbd5e1", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
                   <a
-                    href={`tel:${campaign.ads.callExtension.phone.replace(/\s+/g, "")}`}
-                    style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", padding: "6px 12px", borderRadius: 8, fontSize: "0.84rem", fontWeight: 800, textDecoration: "none" }}
+                    href={`tel:${(campaign.ads.callExtension?.phone || callPhone).replace(/\s+/g, "")}`}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#f0fdf4", color: "#15803d", border: "1.5px solid #86efac", padding: "7px 14px", borderRadius: 8, fontSize: "0.85rem", fontWeight: 800, textDecoration: "none" }}
                   >
-                    📞 Call {campaign.ads.callExtension.phone} · Check Available Hotels
+                    <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, borderRadius: "50%", background: "#16a34a", color: "white", fontSize: "0.75rem" }}>📞</span>
+                    <span>Call {campaign.ads.callExtension?.phone || callPhone} · Check Available Hotels</span>
                   </a>
                 </div>
               )}
