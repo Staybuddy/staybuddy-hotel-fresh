@@ -107,6 +107,7 @@ export default function StayBuddyGrowthEngine() {
   const [error, setError] = useState("");
   const [paymentSuccessMsg, setPaymentSuccessMsg] = useState("");
   const [copiedNotice, setCopiedNotice] = useState("");
+  const [checkedGoogleSetup, setCheckedGoogleSetup] = useState(false);
 
   async function fetchSavedCampaigns() {
     try {
@@ -128,6 +129,7 @@ export default function StayBuddyGrowthEngine() {
     setLoading(true);
     setError("");
     setPaymentSuccessMsg("");
+    setCheckedGoogleSetup(false);
     setCampaign(null);
 
     try {
@@ -464,16 +466,78 @@ export default function StayBuddyGrowthEngine() {
         )}
       </section>
 
-      {/* STEP 2: DIRECT PAYMENT + GENERATED SETUP */}
+      {/* STEP 2: CHECK GOOGLE ADS SETUP + STEP 3: DIRECT PAYMENT */}
       {campaign && (
         <>
-          {/* DIRECT PAYMENT & ACTIVATION CARD */}
-          <section style={{ background: "linear-gradient(135deg, #ffffff 0%, #fff7ed 100%)", borderRadius: 16, border: "2px solid #f97316", padding: 22, boxShadow: "0 8px 24px rgba(249, 115, 22, 0.12)" }}>
+          {/* STEP 2: CHECK WHAT WE ARE CREATING IN GOOGLE ADS */}
+          <section style={{ background: "white", borderRadius: 16, border: "2px solid #bfdbfe", padding: 22, boxShadow: "0 6px 20px rgba(37, 99, 235, 0.08)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 900, color: "#0f172a" }}>2. Campaign Setup Ready — Pay &amp; Launch</h2>
+                <h2 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 900, color: "#0f172a" }}>2. Check What We Are Creating in Google Ads</h2>
                 <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "#64748b" }}>
-                  Your keywords, negative keywords, and StayBuddy landing page are ready. Choose how you want to pay:
+                  Review the exact Google Ads campaign structure, live ad preview, keywords, and budget before making payment.
+                </p>
+              </div>
+              <span style={{ background: checkedGoogleSetup ? "#dcfce7" : "#eff6ff", color: checkedGoogleSetup ? "#166534" : "#1d4ed8", padding: "5px 12px", borderRadius: 999, fontSize: "0.78rem", fontWeight: 800 }}>
+                {checkedGoogleSetup ? "✓ Verified & Ready to Pay" : "👀 Review Before Payment"}
+              </span>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12, marginTop: 16, background: "#f8fafc", padding: 16, borderRadius: 12, border: "1px solid #e2e8f0", fontSize: "0.85rem" }}>
+              <div>
+                <div style={{ color: "#64748b", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>Google Campaign Name</div>
+                <div style={{ fontWeight: 800, color: "#0f172a", marginTop: 3 }}>{campaign.name}</div>
+              </div>
+              <div>
+                <div style={{ color: "#64748b", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>Target Location</div>
+                <div style={{ fontWeight: 700, color: "#0f172a", marginTop: 3 }}>📍 {campaign.city} · {campaign.locality}</div>
+              </div>
+              <div>
+                <div style={{ color: "#64748b", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>Destination URL</div>
+                <div style={{ fontWeight: 700, color: "#2563eb", marginTop: 3, wordBreak: "break-all" }}>{campaign.ads.finalUrl}</div>
+              </div>
+              <div>
+                <div style={{ color: "#64748b", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>Keywords &amp; Negatives</div>
+                <div style={{ fontWeight: 800, color: "#0f172a", marginTop: 3 }}>{campaign.keywords.length} Target · {campaign.negativeKeywords.length} Excluded</div>
+              </div>
+              <div>
+                <div style={{ color: "#64748b", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>Budget &amp; Duration</div>
+                <div style={{ fontWeight: 800, color: "#ea580c", marginTop: 3 }}>₹{campaign.dailyBudget.toLocaleString("en-IN")}/day × {campaign.durationDays || durationDays} days = ₹{(campaign.totalBudget || totalBudget).toLocaleString("en-IN")}</div>
+              </div>
+              <div>
+                <div style={{ color: "#64748b", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>Est. Monthly Reach</div>
+                <div style={{ fontWeight: 800, color: "#0f172a", marginTop: 3 }}>{(campaign.estimatedMonthlyClicks || 0).toLocaleString("en-IN")} clicks (~{campaign.estimatedMonthlyBookings || 0} bookings)</div>
+              </div>
+            </div>
+
+            {/* Live Google Search Ad Preview inside Check */}
+            <div style={{ marginTop: 14, borderRadius: 12, background: "#ffffff", padding: 16, border: "1px solid #cbd5e1" }}>
+              <div style={{ fontSize: "0.72rem", fontWeight: 800, color: "#475569", marginBottom: 4 }}>Sponsored · Google Search Ad Preview</div>
+              <div style={{ fontSize: "0.78rem", color: "#1d4ed8", fontWeight: 600 }}>{campaign.ads.finalUrl}</div>
+              <div style={{ fontSize: "1.12rem", color: "#1d4ed8", fontWeight: 800, marginTop: 3 }}>{campaign.ads.headlines[0]}</div>
+              <p style={{ fontSize: "0.85rem", color: "#475569", margin: "4px 0 0", lineHeight: 1.45 }}>{campaign.ads.descriptions[0]}</p>
+            </div>
+
+            <label style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 16, padding: "12px 14px", borderRadius: 10, background: checkedGoogleSetup ? "#f0fdf4" : "#fff7ed", border: checkedGoogleSetup ? "1.5px solid #86efac" : "1.5px solid #fdba74", cursor: "pointer", fontSize: "0.88rem", fontWeight: 700, color: checkedGoogleSetup ? "#166534" : "#9a3412" }}>
+              <input
+                type="checkbox"
+                checked={checkedGoogleSetup}
+                onChange={(e) => setCheckedGoogleSetup(e.target.checked)}
+                style={{ width: 18, height: 18, accentColor: "#16a34a" }}
+              />
+              <span>✓ I checked the Google Ads campaign setup, keywords, ad preview, and budget — proceed to payment</span>
+            </label>
+          </section>
+
+          {/* STEP 3: DIRECT PAYMENT & ACTIVATION CARD */}
+          <section style={{ background: "linear-gradient(135deg, #ffffff 0%, #fff7ed 100%)", borderRadius: 16, border: "2px solid #f97316", padding: 22, boxShadow: "0 8px 24px rgba(249, 115, 22, 0.12)", opacity: checkedGoogleSetup ? 1 : 0.72 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 900, color: "#0f172a" }}>3. Pay &amp; Launch Google Ads Campaign</h2>
+                <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "#64748b" }}>
+                  {checkedGoogleSetup
+                    ? "Confirmed! Complete your ad budget payment below."
+                    : "Tick the confirmation box above after checking your Google Ads setup to unlock payment."}
                 </p>
               </div>
               <span style={{ background: campaign.paymentStatus === "paid" || campaign.paymentStatus === "paid_google" ? "#dcfce7" : "#ffedd5", color: campaign.paymentStatus === "paid" || campaign.paymentStatus === "paid_google" ? "#166534" : "#c2410c", padding: "5px 12px", borderRadius: 999, fontSize: "0.78rem", fontWeight: 800 }}>
@@ -481,40 +545,21 @@ export default function StayBuddyGrowthEngine() {
               </span>
             </div>
 
-            <div style={{ background: "white", borderRadius: 12, border: "1px solid #fed7aa", padding: 16, marginTop: 14, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, fontSize: "0.86rem" }}>
-              <div>
-                <div style={{ color: "#64748b", fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase" }}>Campaign</div>
-                <div style={{ fontWeight: 800, color: "#0f172a", marginTop: 2 }}>{campaign.name}</div>
-              </div>
-              <div>
-                <div style={{ color: "#64748b", fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase" }}>Landing Page</div>
-                <div style={{ fontWeight: 700, color: "#2563eb", marginTop: 2, wordBreak: "break-all" }}>{campaign.ads.finalUrl}</div>
-              </div>
-              <div>
-                <div style={{ color: "#64748b", fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase" }}>Est. Monthly Reach</div>
-                <div style={{ fontWeight: 800, color: "#0f172a", marginTop: 2 }}>{(campaign.estimatedMonthlyClicks || 0).toLocaleString("en-IN")} clicks (~{campaign.estimatedMonthlyBookings || 0} bookings)</div>
-              </div>
-              <div>
-                <div style={{ color: "#64748b", fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase" }}>Payable Ad Budget</div>
-                <div style={{ fontWeight: 900, color: "#ea580c", fontSize: "1.2rem", marginTop: 2 }}>₹{(campaign.totalBudget || totalBudget).toLocaleString("en-IN")}</div>
-              </div>
-            </div>
-
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 18 }}>
               <button
                 type="button"
-                disabled={paying || campaign.paymentStatus === "paid"}
+                disabled={paying || campaign.paymentStatus === "paid" || !checkedGoogleSetup}
                 onClick={handlePayViaRazorpay}
                 style={{
                   borderRadius: 10,
-                  background: campaign.paymentStatus === "paid" ? "#16a34a" : "linear-gradient(135deg, #16a34a, #15803d)",
+                  background: !checkedGoogleSetup ? "#86efac" : campaign.paymentStatus === "paid" ? "#16a34a" : "linear-gradient(135deg, #16a34a, #15803d)",
                   color: "white",
                   border: "none",
                   padding: "13px 22px",
                   fontWeight: 800,
                   fontSize: "0.92rem",
-                  cursor: paying ? "wait" : "pointer",
-                  boxShadow: "0 4px 14px rgba(22, 163, 74, 0.25)",
+                  cursor: !checkedGoogleSetup ? "not-allowed" : paying ? "wait" : "pointer",
+                  boxShadow: checkedGoogleSetup ? "0 4px 14px rgba(22, 163, 74, 0.25)" : "none",
                 }}
               >
                 {campaign.paymentStatus === "paid"
@@ -526,26 +571,34 @@ export default function StayBuddyGrowthEngine() {
 
               <button
                 type="button"
+                disabled={!checkedGoogleSetup}
                 onClick={handlePayViaGoogleAds}
                 style={{
                   borderRadius: 10,
-                  background: "#2563eb",
+                  background: checkedGoogleSetup ? "#2563eb" : "#93c5fd",
                   color: "white",
                   border: "none",
                   padding: "13px 22px",
                   fontWeight: 800,
                   fontSize: "0.92rem",
-                  cursor: "pointer",
+                  cursor: checkedGoogleSetup ? "pointer" : "not-allowed",
                 }}
               >
                 🌐 Pay on Google Ads Billing ↗
               </button>
 
               <a
-                href="https://ads.google.com/aw/campaigns/new"
+                href={checkedGoogleSetup ? "https://ads.google.com/aw/campaigns/new" : undefined}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => copyKeywords()}
+                onClick={(e) => {
+                  if (!checkedGoogleSetup) {
+                    e.preventDefault();
+                    alert("Please check and confirm Step 2 above first.");
+                  } else {
+                    copyKeywords();
+                  }
+                }}
                 style={{
                   borderRadius: 10,
                   background: "white",
@@ -558,6 +611,7 @@ export default function StayBuddyGrowthEngine() {
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 6,
+                  cursor: checkedGoogleSetup ? "pointer" : "not-allowed",
                 }}
               >
                 🚀 Open Google Ads Campaign (Copies Keywords) ↗
