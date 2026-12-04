@@ -109,6 +109,26 @@ export default function StayBuddyGrowthEngine() {
     URL.revokeObjectURL(url);
   }
 
+  function downloadGoogleAdsCsv() {
+    if (!campaign) return;
+    const header = "Campaign,Ad Group,Keyword,Criterion Type,Max CPC (INR),Final URL";
+    const rows = campaign.keywords.map(
+      (k) =>
+        `"${campaign.name}","${campaign.city} ${campaign.locality}","${k.keyword}","Phrase",${k.lowTopOfPageBidRupees.toFixed(2)},"${campaign.ads.finalUrl}"`
+    );
+    const negRows = campaign.negativeKeywords.map(
+      (n) => `"${campaign.name}","${campaign.city} ${campaign.locality}","${n}","Campaign Negative Phrase","",""`
+    );
+    const csv = [header, ...rows, ...negRows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `staybuddy-${campaign.city.toLowerCase().replace(/\s+/g, "-")}-google-ads.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   const formatRupees = (value: number) => `₹${Number(value || 0).toFixed(2)}`;
 
   return (
@@ -401,8 +421,7 @@ export default function StayBuddyGrowthEngine() {
             <div style={{ background: "#fff7ed", borderRadius: 12, padding: 16, marginTop: 14, fontSize: "0.88rem", lineHeight: 1.6 }}>
               <div style={{ fontWeight: 800, color: "#0f172a" }}>{campaign.name}</div>
               <div>{campaign.city} · {campaign.locality}</div>
-              <div>Daily Budget: ₹{campaign.dailyBudget.toLocaleString("en-IN")} · Est. Monthly Clicks: {(campaign.estimatedMonthlyClicks || 0).toLocaleString("en-IN")}</div>
-              <div>Google Ads Auto-Publishing: Disabled (Manual Export Mode)</div>
+              <div>Daily Budget: ₹{campaign.dailyBudget.toLocaleString("en-IN")} · 30-Day Budget: ₹{(campaign.dailyBudget * 30).toLocaleString("en-IN")} · Est. Monthly Clicks: {(campaign.estimatedMonthlyClicks || 0).toLocaleString("en-IN")}</div>
             </div>
 
             <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 16, fontSize: "0.86rem", cursor: "pointer" }}>
@@ -416,22 +435,94 @@ export default function StayBuddyGrowthEngine() {
             </label>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
+              <a
+                href={approved ? "https://ads.google.com/aw/billing/summary" : undefined}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => {
+                  if (!approved) {
+                    e.preventDefault();
+                    alert("Please tick the review checkbox above first.");
+                  }
+                }}
+                style={{
+                  borderRadius: 10,
+                  background: approved ? "linear-gradient(135deg, #16a34a, #15803d)" : "#86efac",
+                  color: "white",
+                  padding: "11px 20px",
+                  fontWeight: 800,
+                  fontSize: "0.88rem",
+                  textDecoration: "none",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  cursor: approved ? "pointer" : "not-allowed",
+                  boxShadow: approved ? "0 4px 12px rgba(22, 163, 74, 0.25)" : "none",
+                }}
+              >
+                💳 Pay to Google Ads (Billing) ↗
+              </a>
+              <a
+                href={approved ? "https://ads.google.com/aw/campaigns/new" : undefined}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => {
+                  if (!approved) {
+                    e.preventDefault();
+                    alert("Please tick the review checkbox above first.");
+                  } else {
+                    copyKeywords();
+                  }
+                }}
+                style={{
+                  borderRadius: 10,
+                  background: approved ? "#2563eb" : "#93c5fd",
+                  color: "white",
+                  padding: "11px 20px",
+                  fontWeight: 800,
+                  fontSize: "0.88rem",
+                  textDecoration: "none",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  cursor: approved ? "pointer" : "not-allowed",
+                }}
+              >
+                🚀 Launch in Google Ads (Copies Keywords) ↗
+              </a>
+              <button
+                type="button"
+                disabled={!approved}
+                onClick={downloadGoogleAdsCsv}
+                style={{
+                  borderRadius: 10,
+                  background: approved ? "#f97316" : "#fdba74",
+                  color: "white",
+                  border: "none",
+                  padding: "11px 18px",
+                  fontWeight: 800,
+                  fontSize: "0.88rem",
+                  cursor: approved ? "pointer" : "not-allowed",
+                }}
+              >
+                ⬇ Export Google Ads CSV
+              </button>
               <button
                 type="button"
                 disabled={!approved}
                 onClick={downloadCampaign}
                 style={{
                   borderRadius: 10,
-                  background: approved ? "#f97316" : "#fdba74",
-                  color: "white",
-                  border: "none",
-                  padding: "11px 20px",
-                  fontWeight: 800,
+                  background: "white",
+                  color: "#0f172a",
+                  border: "1px solid #cbd5e1",
+                  padding: "11px 16px",
+                  fontWeight: 700,
                   fontSize: "0.88rem",
                   cursor: approved ? "pointer" : "not-allowed",
                 }}
               >
-                ⬇ Download Approved Draft (JSON)
+                ⬇ JSON Draft
               </button>
               <button
                 type="button"
@@ -442,9 +533,9 @@ export default function StayBuddyGrowthEngine() {
                 style={{
                   borderRadius: 10,
                   background: "white",
-                  color: "#334155",
-                  border: "1px solid #cbd5e1",
-                  padding: "11px 18px",
+                  color: "#64748b",
+                  border: "1px solid #e2e8f0",
+                  padding: "11px 16px",
                   fontWeight: 700,
                   fontSize: "0.88rem",
                   cursor: "pointer",
@@ -453,6 +544,9 @@ export default function StayBuddyGrowthEngine() {
                 Discard Draft
               </button>
             </div>
+            <p style={{ margin: "12px 0 0", fontSize: "0.78rem", color: "#64748b" }}>
+              Tip: Click <strong>💳 Pay to Google Ads (Billing)</strong> to add funds via UPI, NetBanking, or Card in your Google Ads account, then click <strong>🚀 Launch in Google Ads</strong> or import the CSV into Google Ads Editor.
+            </p>
           </section>
         </>
       )}
