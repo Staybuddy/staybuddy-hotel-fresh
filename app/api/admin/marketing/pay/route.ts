@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getRazorpayClient } from '@/lib/razorpay';
 import { db } from '@/lib/firebaseAdmin';
+import { isGoogleAdsConfigured, publishCampaignToGoogleAds } from '@/lib/googleAds';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,10 +10,10 @@ export async function GET() {
   try {
     const snap = await db.collection('marketing_campaigns').orderBy('createdAt', 'desc').limit(20).get();
     const campaigns = snap.docs.map((d) => ({ _id: d.id, ...d.data() }));
-    return NextResponse.json({ campaigns });
+    return NextResponse.json({ campaigns, googleAdsConfigured: isGoogleAdsConfigured() });
   } catch (error: any) {
     console.error('Marketing campaigns GET error:', error);
-    return NextResponse.json({ campaigns: [] });
+    return NextResponse.json({ campaigns: [], googleAdsConfigured: isGoogleAdsConfigured() });
   }
 }
 
@@ -44,16 +45,36 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      // Attempt real Google Ads publishing right after payment verification
+      const googleResult = await publishCampaignToGoogleAds({
+        name: campData.name || 'StayBuddy Campaign',
+        dailyBudgetRupees: Number(campData.dailyBudget) || 500,
+        keywords: Array.isArray(campData.keywords) ? campData.keywords : [],
+        negativeKeywords: Array.isArray(campData.negativeKeywords) ? campData.negativeKeywords : [],
+        headlines: Array.isArray(campData.ads?.headlines) ? campData.ads.headlines : [],
+        descriptions: Array.isArray(campData.ads?.descriptions) ? campData.ads.descriptions : [],
+        finalUrl: campData.ads?.finalUrl || 'https://staybuddy.in/hotels',
+        callPhone: campData.ads?.callExtension?.phone,
+      });
+
       await docRef.update({
         paymentStatus: 'paid',
-        status: 'Active / Paid',
+        status: googleResult.published ? 'Live on Google Ads' : 'Paid (Ready for Google Ads)',
+        googleAdsPublished: googleResult.published,
+        googleAdsCampaignResourceName: googleResult.campaignResourceName || null,
+        googleAdsAdGroupResourceName: googleResult.adGroupResourceName || null,
+        googleAdsSyncError: googleResult.error || null,
         razorpayOrderId: razorpay_order_id || null,
         razorpayPaymentId: razorpay_payment_id || null,
         paidAt: new Date().toISOString(),
       });
 
       const updated = await docRef.get();
-      return NextResponse.json({ success: true, campaign: { _id: updated.id, ...updated.data() } });
+      return NextResponse.json({
+        success: true,
+        campaign: { _id: updated.id, ...updated.data() },
+        googleResult,
+      });
     }
 
     if (action === 'mark_google_paid') {

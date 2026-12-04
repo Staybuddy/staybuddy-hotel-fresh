@@ -137,6 +137,7 @@ export default function StayBuddyGrowthEngine() {
   const [paymentSuccessMsg, setPaymentSuccessMsg] = useState("");
   const [copiedNotice, setCopiedNotice] = useState("");
   const [checkedGoogleSetup, setCheckedGoogleSetup] = useState(false);
+  const [googleAdsConfigured, setGoogleAdsConfigured] = useState(false);
 
   async function fetchSavedCampaigns() {
     try {
@@ -144,6 +145,7 @@ export default function StayBuddyGrowthEngine() {
       if (res.ok) {
         const data = await res.json();
         setSavedCampaigns(data.campaigns || []);
+        setGoogleAdsConfigured(Boolean(data.googleAdsConfigured));
       }
     } catch (_) {}
   }
@@ -257,7 +259,11 @@ export default function StayBuddyGrowthEngine() {
             const verifyData = await verifyRes.json();
             if (verifyRes.ok && verifyData.campaign) {
               setCampaign(verifyData.campaign);
-              setPaymentSuccessMsg(`✅ Payment of ₹${(campaign.totalBudget || totalBudget).toLocaleString("en-IN")} completed! Campaign "${campaign.name}" is now Paid & Active.`);
+              if (verifyData.googleResult?.published) {
+                setPaymentSuccessMsg(`✅ Payment of ₹${(campaign.totalBudget || totalBudget).toLocaleString("en-IN")} completed & Campaign created in your real Google Ads account!`);
+              } else {
+                setPaymentSuccessMsg(`✅ Payment of ₹${(campaign.totalBudget || totalBudget).toLocaleString("en-IN")} completed! ${verifyData.googleResult?.error ? `(${verifyData.googleResult.error})` : ""}`);
+              }
               fetchSavedCampaigns();
             } else {
               setError(verifyData.error || "Payment verification failed.");
@@ -335,9 +341,12 @@ export default function StayBuddyGrowthEngine() {
             Choose your campaign, auto-generate StayBuddy keywords &amp; ads for your page, and pay directly.
           </p>
         </div>
-        <div style={{ background: "rgba(255,255,255,0.2)", backdropFilter: "blur(6px)", padding: "12px 18px", borderRadius: 14, minWidth: 170 }}>
-          <div style={{ fontSize: "0.75rem", opacity: 0.9 }}>Campaign Status</div>
-          <div style={{ fontSize: "1.1rem", fontWeight: 800, marginTop: 2 }}>
+        <div style={{ background: "rgba(255,255,255,0.2)", backdropFilter: "blur(6px)", padding: "12px 18px", borderRadius: 14, minWidth: 190 }}>
+          <div style={{ fontSize: "0.75rem", opacity: 0.9 }}>Google Ads Auto-Sync</div>
+          <div style={{ fontSize: "1rem", fontWeight: 800, marginTop: 2 }}>
+            {googleAdsConfigured ? "✅ Connected (API Live)" : "⚙️ Needs Google Ads API Keys"}
+          </div>
+          <div style={{ fontSize: "0.75rem", opacity: 0.9, marginTop: 2 }}>
             {campaign ? campaign.status : "Ready to Setup"}
           </div>
         </div>
