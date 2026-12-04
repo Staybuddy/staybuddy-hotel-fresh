@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Logo from '@/components/Logo';
 import DateRangePicker from '@/components/DateRangePicker';
 import { compressImage } from '@/lib/imageUtils';
+import { getPropertyTypeConfig } from '@/lib/propertyTypes';
 import { parseCoordinates } from '@/lib/coordinates';
 import { detectCityFromCoordinates } from '@/lib/transitHubs';
 import PartnerExtranetIntroModal from '@/components/PartnerExtranetIntroModal';
@@ -1543,6 +1544,22 @@ export default function PartnerDashboard() {
                       </div>
                       <div className="card-body" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
                         <div style={{ marginBottom: 16 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                            {(() => {
+                              const ptCfg = getPropertyTypeConfig(hotel.propertyType);
+                              return (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 9px', borderRadius: 999, background: ptCfg.badgeBg, color: ptCfg.badgeColor, fontSize: '0.72rem', fontWeight: 700 }}>
+                                  <span>{ptCfg.icon}</span>
+                                  <span>{ptCfg.label}</span>
+                                </span>
+                              );
+                            })()}
+                            {hotel.propertyType === 'Resort' && hotel.resortTheme && (
+                              <span style={{ padding: '2px 8px', borderRadius: 999, background: '#f0fdfa', color: '#0f766e', border: '1px solid #99f6e4', fontSize: '0.7rem', fontWeight: 700 }}>
+                                {hotel.resortTheme}
+                              </span>
+                            )}
+                          </div>
                           <h3 style={{ fontSize: '1.1rem', margin: '0 0 4px 0' }}>{hotel.name}</h3>
                           <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>📍 {hotel.city}, {hotel.country}</p>
                           <div style={{ fontSize: '0.8rem', color: 'var(--brand-600)', fontWeight: 600, marginTop: 4 }}>Hotel ID: {hotel.hotelId || hotel._id?.slice(-8)}</div>
@@ -2151,12 +2168,12 @@ export default function PartnerDashboard() {
                       </div>
                       <div className="form-group">
                         <label className="form-label" style={{ textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                          {hotelForm.propertyType === 'Resort' ? 'Resort / Retreat Name' : 'Hotel / Property Name'} <span className="required">*</span>
+                          {getPropertyTypeConfig(hotelForm.propertyType).nameLabel} <span className="required">*</span>
                         </label>
                         <input
                           className="form-input"
                           type="text"
-                          placeholder={hotelForm.propertyType === 'Resort' ? 'e.g. Taj Exotica Resort & Spa' : 'e.g. Taj Falaknuma Palace'}
+                          placeholder={getPropertyTypeConfig(hotelForm.propertyType).namePlaceholder}
                           value={hotelForm.name}
                           onChange={e => setHotelForm(p => ({ ...p, name: e.target.value }))}
                           required
@@ -2232,9 +2249,9 @@ export default function PartnerDashboard() {
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-4)' }}>
                         <div className="form-group">
                           <label className="form-label" style={{ textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                            {hotelForm.propertyType === 'Resort' ? 'Total Villas / Cottages / Rooms' : 'Total Rooms'}
+                            {getPropertyTypeConfig(hotelForm.propertyType).unitsLabel}
                           </label>
-                          <input className="form-input" type="number" min="1" placeholder={hotelForm.propertyType === 'Resort' ? '40' : '120'} value={hotelForm.totalPropertyRooms} onChange={e => {
+                          <input className="form-input" type="number" min="1" placeholder={getPropertyTypeConfig(hotelForm.propertyType).unitsPlaceholder} value={hotelForm.totalPropertyRooms} onChange={e => {
                             const val = e.target.value;
                             setHotelForm(p => ({ ...p, totalPropertyRooms: val, staybuddyAllocation: val }));
                           }} />
@@ -2245,9 +2262,9 @@ export default function PartnerDashboard() {
                         </div>
                         <div className="form-group">
                           <label className="form-label" style={{ textTransform: 'uppercase', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                            {hotelForm.propertyType === 'Resort' ? 'Blocks / Zones' : 'Total Floors'}
+                            {getPropertyTypeConfig(hotelForm.propertyType).floorsLabel}
                           </label>
-                          <input className="form-input" type="number" min="1" placeholder={hotelForm.propertyType === 'Resort' ? '2' : '8'} value={hotelForm.totalFloors} onChange={e => setHotelForm(p => ({ ...p, totalFloors: e.target.value }))} />
+                          <input className="form-input" type="number" min="1" placeholder={getPropertyTypeConfig(hotelForm.propertyType).floorsPlaceholder} value={hotelForm.totalFloors} onChange={e => setHotelForm(p => ({ ...p, totalFloors: e.target.value }))} />
                         </div>
                       </div>
                       <div className="form-group">
@@ -2274,7 +2291,7 @@ export default function PartnerDashboard() {
                             {isGeneratingAi ? '⏳ Generating...' : '✨ Auto-Generate with AI'}
                           </button>
                         </div>
-                        <textarea className="form-input form-textarea" rows={4} placeholder={hotelForm.propertyType === 'Resort' ? 'Describe your resort, scenic views, pool/spa facilities, outdoor activities, and guest experience...' : 'Describe your property, its unique features, and what guests can expect...'} value={hotelForm.description} onChange={e => setHotelForm(p => ({ ...p, description: e.target.value }))} required />
+                        <textarea className="form-input form-textarea" rows={4} placeholder={getPropertyTypeConfig(hotelForm.propertyType).descriptionPlaceholder} value={hotelForm.description} onChange={e => setHotelForm(p => ({ ...p, description: e.target.value }))} required />
 
                         {/* Dedicated 2x2 Transit Distances Card (Shown below Description) */}
                         {aiTransitBadges && (
@@ -2714,13 +2731,10 @@ export default function PartnerDashboard() {
                       <div className="card-header"><h3 style={{ fontSize: '1rem' }}>🛎️ Amenities</h3></div>
                       <div className="card-body">
                         <h4 style={{ fontSize: '0.9rem', marginBottom: 'var(--space-3)', color: 'var(--text-secondary)' }}>
-                          {hotelForm.propertyType === 'Resort' ? '🏖️ Resort & Leisure Amenities' : 'Hotel / Property Amenities'}
+                          {getPropertyTypeConfig(hotelForm.propertyType).amenitiesTitle}
                         </h4>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10, marginBottom: 'var(--space-5)' }}>
-                          {(hotelForm.propertyType === 'Resort'
-                            ? Array.from(new Set([...RESORT_AMENITY_LIST, ...PROPERTY_AMENITY_LIST]))
-                            : PROPERTY_AMENITY_LIST
-                          ).map(a => (
+                          {getPropertyTypeConfig(hotelForm.propertyType).amenities.map(a => (
                             <label key={a} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', padding: '8px 12px', borderRadius: 'var(--radius-md)', border: `2px solid ${hotelForm.amenities.includes(a) ? 'var(--brand-500)' : 'var(--border)'}`, background: hotelForm.amenities.includes(a) ? 'var(--brand-50)' : 'transparent', transition: 'all var(--transition-fast)', fontSize: '0.875rem' }}>
                               <input type="checkbox" checked={hotelForm.amenities.includes(a)} onChange={() => toggleAmenity(a)} style={{ accentColor: 'var(--brand-500)' }} />
                               {a}
@@ -2775,40 +2789,38 @@ export default function PartnerDashboard() {
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-4)' }}>
                             <div className="form-group">
                               <label className="form-label">
-                                {hotelForm.propertyType === 'Resort' ? 'Villa / Cottage / Stay Category' : 'Room Category'} <span className="required">*</span>
+                                {getPropertyTypeConfig(hotelForm.propertyType).stayCategoryLabel} <span className="required">*</span>
                               </label>
-                              <input className="form-input" type="text" placeholder={hotelForm.propertyType === 'Resort' ? 'e.g. Pool Villa, Garden Cottage, Luxury Tent' : 'e.g. Standard Room, Deluxe Sea View'} value={room.type} onChange={e => {
+                              <input className="form-input" type="text" placeholder={getPropertyTypeConfig(hotelForm.propertyType).stayPlaceholder} value={room.type} onChange={e => {
                                 const newRooms = [...hotelForm.rooms];
                                 newRooms[index].type = e.target.value;
                                 setHotelForm({ ...hotelForm, rooms: newRooms });
                               }} required />
-                              {hotelForm.propertyType === 'Resort' && (
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                                  {RESORT_STAY_TYPES.map((rt) => (
-                                    <button
-                                      key={rt}
-                                      type="button"
-                                      onClick={() => {
-                                        const newRooms = [...hotelForm.rooms];
-                                        newRooms[index].type = rt;
-                                        setHotelForm({ ...hotelForm, rooms: newRooms });
-                                      }}
-                                      style={{
-                                        padding: '3px 9px',
-                                        borderRadius: 999,
-                                        border: room.type === rt ? '1px solid #0f766e' : '1px solid #cbd5e1',
-                                        background: room.type === rt ? '#ccfbf1' : '#f8fafc',
-                                        color: room.type === rt ? '#115e59' : '#475569',
-                                        fontSize: '0.72rem',
-                                        fontWeight: 700,
-                                        cursor: 'pointer',
-                                      }}
-                                    >
-                                      {rt}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                                {getPropertyTypeConfig(hotelForm.propertyType).stayChips.map((rt) => (
+                                  <button
+                                    key={rt}
+                                    type="button"
+                                    onClick={() => {
+                                      const newRooms = [...hotelForm.rooms];
+                                      newRooms[index].type = rt;
+                                      setHotelForm({ ...hotelForm, rooms: newRooms });
+                                    }}
+                                    style={{
+                                      padding: '3px 9px',
+                                      borderRadius: 999,
+                                      border: room.type === rt ? '1px solid #0f766e' : '1px solid #cbd5e1',
+                                      background: room.type === rt ? '#ccfbf1' : '#f8fafc',
+                                      color: room.type === rt ? '#115e59' : '#475569',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    {rt}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                             <div className="form-group">
                               <label className="form-label">Total Rooms <span className="required">*</span></label>
@@ -4229,18 +4241,21 @@ export default function PartnerDashboard() {
                       </h3>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
                         <div>
-                          <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#64748b', marginBottom: 4 }}>Property Name *</label>
+                          <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#64748b', marginBottom: 4 }}>
+                            {getPropertyTypeConfig(extranetModal.propertyType).nameLabel} *
+                          </label>
                           <input type="text" value={extranetModal.name || ''} onChange={e => setExtranetModal({...extranetModal, name: e.target.value})} style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.9rem' }} required />
                         </div>
                         <div>
                           <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#64748b', marginBottom: 4 }}>Property Type</label>
                           <select value={extranetModal.propertyType || 'Hotel'} onChange={e => setExtranetModal({...extranetModal, propertyType: e.target.value})} style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.9rem' }}>
-                            <option value="Hotel">Hotel</option>
-                            <option value="Resort">Resort</option>
-                            <option value="Villa">Villa</option>
-                            <option value="Homestay">Homestay</option>
-                            <option value="Service Apartment">Service Apartment</option>
-                            <option value="Boutique Hotel">Boutique Hotel</option>
+                            <option value="Hotel">🏨 Hotel</option>
+                            <option value="Resort">🏖️ Resort</option>
+                            <option value="Villa">🏡 Villa</option>
+                            <option value="Homestay">🏠 Homestay</option>
+                            <option value="Serviced Apartment">🏢 Serviced Apartment</option>
+                            <option value="Hostel / Backpacker">🛏️ Hostel / Backpacker</option>
+                            <option value="Boutique Hotel">✨ Boutique Hotel</option>
                           </select>
                         </div>
                         <div>
@@ -4263,7 +4278,9 @@ export default function PartnerDashboard() {
                           </select>
                         </div>
                         <div>
-                          <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#64748b', marginBottom: 4 }}>Total Rooms</label>
+                          <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#64748b', marginBottom: 4 }}>
+                            {getPropertyTypeConfig(extranetModal.propertyType).unitsLabel}
+                          </label>
                           <input type="number" value={extranetModal.totalPropertyRooms || 10} onChange={e => setExtranetModal({...extranetModal, totalPropertyRooms: Number(e.target.value)})} style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.9rem' }} />
                         </div>
                         <div>
@@ -4271,10 +4288,59 @@ export default function PartnerDashboard() {
                           <input type="number" value={extranetModal.staybuddyAllocation || 5} onChange={e => setExtranetModal({...extranetModal, staybuddyAllocation: Number(e.target.value)})} style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1.5px solid #fed7aa', background: '#fff7ed', fontSize: '0.9rem', fontWeight: 700, color: '#c2410c' }} />
                         </div>
                         <div>
-                          <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#64748b', marginBottom: 4 }}>Total Floors</label>
+                          <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#64748b', marginBottom: 4 }}>
+                            {getPropertyTypeConfig(extranetModal.propertyType).floorsLabel}
+                          </label>
                           <input type="number" value={extranetModal.totalFloors || 4} onChange={e => setExtranetModal({...extranetModal, totalFloors: Number(e.target.value)})} style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.9rem' }} />
                         </div>
                       </div>
+
+                      {extranetModal.propertyType === 'Resort' && (
+                        <div style={{ marginTop: 14, background: 'linear-gradient(135deg, #f0fdfa 0%, #fff7ed 100%)', border: '1.5px solid #99f6e4', borderRadius: 12, padding: 14 }}>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f766e', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 10 }}>
+                            🌴 Resort Experience &amp; Grounds
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#115e59', marginBottom: 4 }}>Resort Theme</label>
+                              <select
+                                value={extranetModal.resortTheme || 'Beachfront Resort'}
+                                onChange={e => setExtranetModal({ ...extranetModal, resortTheme: e.target.value })}
+                                style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.88rem', background: 'white' }}
+                              >
+                                <option value="Beachfront Resort">🏖️ Beachfront Resort</option>
+                                <option value="Hill Station Retreat">⛰️ Hill Station Retreat</option>
+                                <option value="Jungle & Wildlife">🌿 Jungle &amp; Wildlife</option>
+                                <option value="Pool & Spa Resort">💆 Pool &amp; Spa Resort</option>
+                                <option value="Backwater / Lakefront">🚤 Backwater / Lakefront</option>
+                                <option value="Heritage / Palace Resort">🏰 Heritage / Palace Resort</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#115e59', marginBottom: 4 }}>Grounds / Acreage</label>
+                              <input
+                                type="text"
+                                placeholder="e.g. 12 Acres Lush Gardens"
+                                value={extranetModal.resortAcreage || ''}
+                                onChange={e => setExtranetModal({ ...extranetModal, resortAcreage: e.target.value })}
+                                style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.88rem' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#115e59', marginBottom: 4 }}>Day Outing / Day Pass</label>
+                              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', padding: '9px 12px', background: 'white', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.85rem', fontWeight: 600 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(extranetModal.dayOutingAvailable)}
+                                  onChange={e => setExtranetModal({ ...extranetModal, dayOutingAvailable: e.target.checked })}
+                                  style={{ accentColor: '#0f766e' }}
+                                />
+                                <span>Day Pass Available</span>
+                              </label>
+                            </div>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Description with AI Assistant */}
                       <div style={{ marginTop: 14 }}>
@@ -4454,12 +4520,7 @@ export default function PartnerDashboard() {
                       <p style={{ margin: '0 0 14px', fontSize: '0.82rem', color: '#64748b' }}>Select all amenities available at this property to showcase on search cards and hotel detail pages.</p>
                       
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        {[
-                          'Free WiFi', 'AC', '24-hour Front Desk', 'Restaurant', 'Swimming Pool', 
-                          'Parking', 'Elevator', 'Power Backup', 'Gym', 'Spa', 'Bar', 
-                          'Room Service', 'CCTV Security', 'Banquet Hall', 'Pet Friendly', 
-                          'Daily Housekeeping', 'Conference Room'
-                        ].map(am => {
+                        {getPropertyTypeConfig(extranetModal.propertyType).amenities.map(am => {
                           const has = (extranetModal.amenities || []).includes(am);
                           return (
                             <div 
@@ -4516,15 +4577,20 @@ export default function PartnerDashboard() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                       <div>
-                        <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>Room Types & Pricing</h3>
-                        <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: '#64748b' }}>Configure single, double, triple pricing and room-specific photos for each room type.</p>
+                        <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+                          {getPropertyTypeConfig(extranetModal.propertyType).staySectionTitle}
+                        </h3>
+                        <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+                          {getPropertyTypeConfig(extranetModal.propertyType).staySectionSubtitle}
+                        </p>
                       </div>
                       <button 
                         type="button" 
                         onClick={() => {
+                          const cfg = getPropertyTypeConfig(extranetModal.propertyType);
                           const newRoom = { 
                             id: 'new_' + Date.now().toString(), 
-                            type: 'Deluxe Room', 
+                            type: cfg.stayChips[0] || 'Deluxe Room', 
                             priceSingle: 1500, 
                             priceDouble: 2000, 
                             priceTriple: 0, 
@@ -4541,7 +4607,7 @@ export default function PartnerDashboard() {
                         }} 
                         style={{ background: 'var(--brand-500, #f97316)', color: 'white', border: 'none', padding: '8px 16px', borderRadius: 8, cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: 6 }}
                       >
-                        + Add Another Room Type
+                        {getPropertyTypeConfig(extranetModal.propertyType).addStayButtonLabel}
                       </button>
                     </div>
 

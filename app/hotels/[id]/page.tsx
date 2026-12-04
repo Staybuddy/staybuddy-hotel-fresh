@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useSession, signIn } from "next-auth/react";
 import Navbar from "@/components/Navbar";
+import { getPropertyTypeConfig } from "@/lib/propertyTypes";
 import DateRangePicker from "@/components/DateRangePicker";
 import Image from "next/image";
 import {
@@ -1749,9 +1750,33 @@ export default function HotelDetailPage() {
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            {(() => {
+              const ptCfg = getPropertyTypeConfig(hotel.propertyType);
+              return (
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: ptCfg.badgeBg, color: ptCfg.badgeColor, padding: "4px 11px", borderRadius: "999px", fontSize: "0.78rem", fontWeight: 800 }}>
+                  <span>{ptCfg.icon}</span>
+                  <span>{ptCfg.label}</span>
+                </span>
+              );
+            })()}
             <h1 style={{ fontSize: "1.8rem", fontWeight: 900, color: "#0f172a", margin: 0 }}>
               {hotel.name}
             </h1>
+            {hotel.propertyType === "Resort" && hotel.resortTheme && (
+              <span style={{ background: "#f0fdfa", color: "#0f766e", border: "1px solid #99f6e4", padding: "4px 10px", borderRadius: "999px", fontSize: "0.76rem", fontWeight: 700 }}>
+                {hotel.resortTheme}
+              </span>
+            )}
+            {hotel.propertyType === "Resort" && hotel.resortAcreage && (
+              <span style={{ background: "#f8fafc", color: "#334155", border: "1px solid #cbd5e1", padding: "4px 10px", borderRadius: "999px", fontSize: "0.76rem", fontWeight: 700 }}>
+                🌿 {hotel.resortAcreage}
+              </span>
+            )}
+            {hotel.propertyType === "Resort" && hotel.dayOutingAvailable && (
+              <span style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", padding: "4px 10px", borderRadius: "999px", fontSize: "0.76rem", fontWeight: 800 }}>
+                ☀️ Day Pass Available
+              </span>
+            )}
             <div style={{ color: "#f59e0b", fontSize: "1rem" }}>
               {"⭐".repeat(hotel.starRating || 4)}
             </div>

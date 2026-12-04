@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import DateRangePicker from '@/components/DateRangePicker';
 import GuestSelector from '@/components/GuestSelector';
+import { getPropertyTypeConfig } from '@/lib/propertyTypes';
 import LocationSearch from '@/components/LocationSearch';
 import Image from 'next/image';
 import BrandLoader from '@/components/BrandLoader';
@@ -965,10 +966,20 @@ function HotelSearch() {
                         ) : (
                           <div style={{ width: '100%', height: '100%', background: 'linear-gradient(135deg, var(--brand-100), var(--brand-200))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '3rem' }}>🏨</div>
                         )}
-                        <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 2 }}>
-                          <span className="badge badge-gray" style={{ backdropFilter: 'blur(4px)', background: 'rgba(0,0,0,0.65)', color: 'white', fontWeight: 700 }}>
-                            {hotel.propertyType || 'Hotel'}
-                          </span>
+                        <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 2, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {(() => {
+                            const ptCfg = getPropertyTypeConfig(hotel.propertyType);
+                            return (
+                              <span className="badge badge-gray" style={{ backdropFilter: 'blur(4px)', background: ptCfg.badgeBg, color: ptCfg.badgeColor, fontWeight: 700 }}>
+                                {ptCfg.icon} {ptCfg.label}
+                              </span>
+                            );
+                          })()}
+                          {hotel.propertyType === 'Resort' && hotel.dayOutingAvailable && (
+                            <span className="badge" style={{ background: '#fef3c7', color: '#92400e', fontWeight: 800 }}>
+                              ☀️ Day Pass
+                            </span>
+                          )}
                         </div>
                         {hotel.avgRating >= 4.5 && (
                           <div style={{ position: 'absolute', bottom: 12, left: 12, zIndex: 2 }}>
