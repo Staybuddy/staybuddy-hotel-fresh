@@ -125,7 +125,7 @@ export async function publishCampaignToGoogleAds(input: GoogleAdsPublishInput): 
       headers['login-customer-id'] = loginCustomerId;
     }
 
-    const baseUrl = `https://googleads.googleapis.com/v22/customers/${customerId}`;
+    const baseUrl = `https://googleads.googleapis.com/v26/customers/${customerId}`;
     const budgetMicros = Math.max(100, Math.round(input.dailyBudgetRupees)) * 1_000_000;
 
     // 1. Create Campaign Budget
@@ -319,7 +319,7 @@ export async function fetchGoogleAdsMetrics(): Promise<{
     }
 
     const res = await fetch(
-      `https://googleads.googleapis.com/v22/customers/${creds.customerId}/googleAds:search`,
+      `https://googleads.googleapis.com/v26/customers/${creds.customerId}/googleAds:search`,
       {
         method: 'POST',
         headers,
@@ -387,7 +387,7 @@ export async function toggleGoogleAdsCampaignStatus(
     }
 
     const res = await fetch(
-      `https://googleads.googleapis.com/v22/customers/${creds.customerId}/campaigns:mutate`,
+      `https://googleads.googleapis.com/v26/customers/${creds.customerId}/campaigns:mutate`,
       {
         method: 'POST',
         headers,
