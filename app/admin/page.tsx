@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { compressImage } from '@/lib/imageUtils';
 import { parseCoordinates } from '@/lib/coordinates';
 import TradeShowExtractor from '@/components/admin/TradeShowExtractor';
+import StayBuddyGrowthEngine from '@/components/admin/StayBuddyGrowthEngine';
 import { applyMarginToRoom, calculateBookingPricing } from '@/lib/occupancyPricing';
 
 const NAV = [
@@ -22,6 +23,7 @@ const NAV = [
   { id: 'agreements', label: 'Partner Agreements', icon: '📜' },
   { id: 'tax_invoices', label: 'Tax Invoices', icon: '🧾' },
   { id: 'trade_shows', label: 'Trade Shows Extractor', icon: '🎯' },
+  { id: 'growth_engine', label: 'Growth Engine', icon: '🚀' },
   { id: 'tickets', label: 'Support Tickets', icon: '🎫' },
 ];
 
@@ -2707,6 +2709,13 @@ export default function AdminDashboard() {
           {activeTab === 'trade_shows' && (
             <div className="fade-in">
               <TradeShowExtractor />
+            </div>
+          )}
+
+          {/* ===== GROWTH ENGINE ===== */}
+          {activeTab === 'growth_engine' && (
+            <div className="fade-in">
+              <StayBuddyGrowthEngine />
             </div>
           )}
 
