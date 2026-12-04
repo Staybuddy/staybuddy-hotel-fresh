@@ -12,7 +12,9 @@ import { applyMarginToRoom, calculateBookingPricing } from '@/lib/occupancyPrici
 
 const NAV = [
   { id: 'overview', label: 'Dashboard', icon: '📊' },
+  { id: 'growth_engine', label: 'Growth Engine', icon: '⚡' },
   { id: 'bookings', label: 'Live Bookings', icon: '🛎️' },
+  { id: 'tickets', label: 'Support Tickets', icon: '🎫' },
   { id: 'referrals', label: 'Referral Bookings', icon: '🎁' },
   { id: 'partner_approvals', label: 'Partner Approvals', icon: '🧑‍💼' },
   { id: 'requests', label: 'Property Requests', icon: '📝' },
@@ -23,8 +25,6 @@ const NAV = [
   { id: 'agreements', label: 'Partner Agreements', icon: '📜' },
   { id: 'tax_invoices', label: 'Tax Invoices', icon: '🧾' },
   { id: 'trade_shows', label: 'Trade Shows Extractor', icon: '🎯' },
-  { id: 'growth_engine', label: 'Growth Engine', icon: '🚀' },
-  { id: 'tickets', label: 'Support Tickets', icon: '🎫' },
 ];
 
 export default function AdminDashboard() {
