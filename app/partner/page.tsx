@@ -372,7 +372,7 @@ export default function PartnerDashboard() {
     if (status === 'unauthenticated') { setLoading(false); return; }
     if (status === 'authenticated') {
       const role = (session.user as any)?.role;
-      if (role !== 'partner' && role !== 'admin' && role !== 'onboarder' && role !== 'agent') { router.push('/'); return; }
+      if (role !== 'partner' && role !== 'admin' && role !== 'onboarder' && role !== 'agent') { setLoading(false); return; }
       fetchData();
     }
   }, [status, session]);
@@ -1225,7 +1225,12 @@ export default function PartnerDashboard() {
     </div>
   );
 
-  if (status === 'unauthenticated') {
+  const currentRole = (session?.user as any)?.role;
+  const isAuthorizedPartnerRole =
+    status === 'authenticated' &&
+    (currentRole === 'partner' || currentRole === 'admin' || currentRole === 'onboarder' || currentRole === 'agent');
+
+  if (status === 'unauthenticated' || (status === 'authenticated' && !isAuthorizedPartnerRole)) {
     return <HotelPartnerRegistration />;
   }
 
